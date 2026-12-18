@@ -1,0 +1,546 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/i18n/app_locale.dart';
+import '../../i18n/gm_strings.dart';
+import '../../models/gm_models.dart';
+import '../../state/gm_controller.dart';
+import '../widgets/gm_scaffold_bg.dart';
+
+enum _IssueFilter { all, critical, major, minor, escalated }
+
+class GmIssuesTab extends StatefulWidget {
+  const GmIssuesTab({
+    super.key,
+    required this.controller,
+    required this.localeController,
+    required this.onOpenAnnouncements,
+    required this.onOpenIssue,
+    this.initialRegionFilter,
+  });
+
+  final GmController controller;
+  final LocaleController localeController;
+  final VoidCallback onOpenAnnouncements;
+  final ValueChanged<GmIssue> onOpenIssue;
+  final GmRegion? initialRegionFilter;
+
+  @override
+  State<GmIssuesTab> createState() => _GmIssuesTabState();
+}
+
+class _GmIssuesTabState extends State<GmIssuesTab> {
+  bool _assignedToMeOnly = true;
+  _IssueFilter _filter = _IssueFilter.all;
+  GmRegion? _regionFilter;
+
+  @override
+  void initState() {
+    super.initState();
+    _regionFilter = widget.initialRegionFilter;
+  }
+
+  @override
+  void didUpdateWidget(covariant GmIssuesTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialRegionFilter != oldWidget.initialRegionFilter &&
+        widget.initialRegionFilter != null) {
+      _regionFilter = widget.initialRegionFilter;
+      _assignedToMeOnly = false;
+    }
+  }
+
+  List<GmIssue> get _scopeIssues {
+    return widget.controller.issues
+        .where((i) => _assignedToMeOnly ? i.assignedToMe : !i.assignedToMe)
+        .toList();
+  }
+
+  List<GmIssue> get _filteredIssues {
+    return _scopeIssues.where((i) {
+      if (_regionFilter != null && i.region != _regionFilter) return false;
+      switch (_filter) {
+        case _IssueFilter.all:
+          return true;
+        case _IssueFilter.critical:
+          return i.severity == GmIssueSeverity.critical && !i.isEscalated;
+        case _IssueFilter.major:
+          return i.severity == GmIssueSeverity.major && !i.isEscalated;
+        case _IssueFilter.minor:
+          return i.severity == GmIssueSeverity.minor && !i.isEscalated;
+        case _IssueFilter.escalated:
+          return i.isEscalated;
+      }
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = GmStrings.of(widget.localeController.locale);
+    final myCount =
+        widget.controller.issues.where((i) => i.assignedToMe).length;
+    final teamCount =
+        widget.controller.issues.where((i) => !i.assignedToMe).length;
+
+    final scope = _scopeIssues;
+    final countAll = scope.length;
+    final countCritical = scope
+        .where((i) => i.severity == GmIssueSeverity.critical && !i.isEscalated)
+        .length;
+    final countMajor = scope
+        .where((i) => i.severity == GmIssueSeverity.major && !i.isEscalated)
+        .length;
+    final countMinor = scope
+        .where((i) => i.severity == GmIssueSeverity.minor && !i.isEscalated)
+        .length;
+    final countEscalated = scope.where((i) => i.isEscalated).length;
+
+    final visibleIssues = _filteredIssues;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
+      children: [
+        GmTopBar(
+          localeController: widget.localeController,
+          unreadAnnouncements: widget.controller.unreadAnnouncementsCount,
+          onOpenAnnouncements: widget.onOpenAnnouncements,
+        ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.issuesTitle,
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w700,
+                      color: GmColors.textPrimary,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    s.issuesSubtitle(widget.controller.totalOpenIssuesInScope),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      color: GmColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: GmHeaderActions(
+                localeController: widget.localeController,
+                unreadAnnouncements: widget.controller.unreadAnnouncementsCount,
+                onOpenAnnouncements: widget.onOpenAnnouncements,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+
+        // 5-column Severity / Escalated KPI bar
+        GmGlassCard(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+          borderRadius: 18,
+          child: Row(
+            children: [
+              _IssueKpiCell(
+                icon: Icons.format_list_bulleted_rounded,
+                count: countAll,
+                label: s.filterAll,
+                color: GmColors.textPrimary,
+                active: _filter == _IssueFilter.all,
+                onTap: () => setState(() => _filter = _IssueFilter.all),
+              ),
+              _IssueKpiDivider(),
+              _IssueKpiCell(
+                icon: Icons.warning_amber_rounded,
+                count: countCritical,
+                label: s.severityCritical,
+                color: GmColors.coral,
+                active: _filter == _IssueFilter.critical,
+                onTap: () => setState(() => _filter = _IssueFilter.critical),
+              ),
+              _IssueKpiDivider(),
+              _IssueKpiCell(
+                icon: Icons.warning_amber_rounded,
+                count: countMajor,
+                label: s.severityMajor,
+                color: GmColors.amber,
+                active: _filter == _IssueFilter.major,
+                onTap: () => setState(() => _filter = _IssueFilter.major),
+              ),
+              _IssueKpiDivider(),
+              _IssueKpiCell(
+                icon: Icons.warning_amber_rounded,
+                count: countMinor,
+                label: s.severityMinor,
+                color: GmColors.sky,
+                active: _filter == _IssueFilter.minor,
+                onTap: () => setState(() => _filter = _IssueFilter.minor),
+              ),
+              _IssueKpiDivider(),
+              _IssueKpiCell(
+                icon: Icons.north_east_rounded,
+                count: countEscalated,
+                label: s.statusEscalated,
+                color: GmColors.purple,
+                active: _filter == _IssueFilter.escalated,
+                onTap: () => setState(() => _filter = _IssueFilter.escalated),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+
+        // Scope tabs
+        Row(
+          children: [
+            Expanded(
+              child: _IssueScopeTab(
+                label: s.assignedToMe(myCount),
+                active: _assignedToMeOnly,
+                onTap: () => setState(() => _assignedToMeOnly = true),
+              ),
+            ),
+            Expanded(
+              child: _IssueScopeTab(
+                label: s.myTeamScope(teamCount),
+                active: !_assignedToMeOnly,
+                onTap: () => setState(() => _assignedToMeOnly = false),
+              ),
+            ),
+          ],
+        ),
+        const Divider(color: GmColors.divider, height: 1),
+        const SizedBox(height: 12),
+
+        // Region filter bar inside rounded glass strip
+        GmGlassCard(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          borderRadius: 16,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _RegionTab(
+                  label: s.allRegions,
+                  active: _regionFilter == null,
+                  onTap: () => setState(() => _regionFilter = null),
+                ),
+                const SizedBox(width: 4),
+                ...GmRegion.values.map(
+                  (r) => Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: _RegionTab(
+                      region: r,
+                      label: s.regionName(r),
+                      active: _regionFilter == r,
+                      onTap: () => setState(() => _regionFilter = r),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        if (visibleIssues.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 40),
+            child: Center(
+              child: Text(
+                s.noIssuesMatch,
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: GmColors.textMuted,
+                ),
+              ),
+            ),
+          )
+        else
+          ...visibleIssues.map(
+            (issue) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _IssueCard(
+                issue: issue,
+                strings: s,
+                onTap: () => widget.onOpenIssue(issue),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _IssueCard extends StatelessWidget {
+  const _IssueCard({
+    required this.issue,
+    required this.strings,
+    required this.onTap,
+  });
+
+  final GmIssue issue;
+  final GmStrings strings;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final severityColor = issue.isResolved
+        ? GmColors.emerald
+        : issue.isEscalated
+            ? GmColors.purple
+            : GmColors.severityColor(issue.severity);
+
+    return GmGlassCard(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
+      borderColor: issue.severity == GmIssueSeverity.critical && !issue.isResolved
+          ? GmColors.coral.withValues(alpha: 0.30)
+          : GmColors.cardBorder,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(
+            issue.isResolved
+                ? Icons.check_circle_outline_rounded
+                : Icons.warning_amber_rounded,
+            color: severityColor,
+            size: 28,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  strings.isAr ? issue.titleAr : issue.title,
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                    color: GmColors.textPrimary,
+                    height: 1.25,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  strings.issueStatusLabel(issue.status),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: severityColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.location_on_outlined,
+                      size: 14,
+                      color: GmColors.emerald,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        '${strings.regionName(issue.region)} › ${issue.campName} › ${issue.areaName}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: GmColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: GmColors.textMuted,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IssueKpiCell extends StatelessWidget {
+  const _IssueKpiCell({
+    required this.icon,
+    required this.count,
+    required this.label,
+    required this.color,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final int count;
+  final String label;
+  final Color color;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 19, color: color),
+            const SizedBox(height: 6),
+            Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: active ? GmColors.textPrimary : GmColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: active ? color : GmColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 8),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              height: 2.5,
+              width: active ? 42 : 0,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IssueKpiDivider extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(width: 1, height: 52, color: GmColors.divider);
+  }
+}
+
+class _IssueScopeTab extends StatelessWidget {
+  const _IssueScopeTab({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: active ? GmColors.sky : GmColors.textMuted,
+              ),
+            ),
+          ),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            height: 2.5,
+            width: active ? 92 : 0,
+            decoration: BoxDecoration(
+              color: GmColors.sky,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RegionTab extends StatelessWidget {
+  const _RegionTab({
+    required this.label,
+    required this.active,
+    required this.onTap,
+    this.region,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+  final GmRegion? region;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (region != null) ...[
+                  GmRegionFlag(region: region!, width: 22, height: 15),
+                  const SizedBox(width: 7),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    color: active ? GmColors.sky : GmColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 2.5,
+            width: active ? 68 : 0,
+            decoration: BoxDecoration(
+              color: GmColors.sky,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

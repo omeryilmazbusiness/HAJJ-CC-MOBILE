@@ -1,0 +1,196 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/i18n/app_locale.dart';
+import '../../i18n/gm_strings.dart';
+import '../../models/gm_models.dart';
+import '../../state/gm_controller.dart';
+import '../widgets/gm_announcements_sheet.dart';
+import '../widgets/gm_scaffold_bg.dart';
+import 'gm_command_tab.dart';
+import 'gm_issue_detail_page.dart';
+import 'gm_issues_tab.dart';
+import 'gm_settings_tab.dart';
+import 'gm_task_detail_page.dart';
+import 'gm_tasks_tab.dart';
+import 'gm_team_member_page.dart';
+import 'gm_team_tab.dart';
+
+/// Root 5-tab mobile shell for Sector GM (Arafat) running on mock data.
+class GmShellPage extends StatefulWidget {
+  const GmShellPage({
+    super.key,
+    required this.localeController,
+    this.gmController,
+    this.onSignOut,
+  });
+
+  final LocaleController localeController;
+  final GmController? gmController;
+  final VoidCallback? onSignOut;
+
+  @override
+  State<GmShellPage> createState() => _GmShellPageState();
+}
+
+class _GmShellPageState extends State<GmShellPage> {
+  late final bool _ownsController;
+  late final GmController _controller;
+  int _tabIndex = 0;
+  GmRegion? _pendingIssuesRegion;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsController = widget.gmController == null;
+    _controller = widget.gmController ?? GmController();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsController) {
+      _controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _openAnnouncements() {
+    showGmAnnouncementsSheet(
+      context: context,
+      controller: _controller,
+      localeController: widget.localeController,
+    );
+  }
+
+  void _openTask(GmTask task) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GmTaskDetailPage(
+          taskId: task.id,
+          controller: _controller,
+          localeController: widget.localeController,
+          onOpenAnnouncements: _openAnnouncements,
+          onOpenMember: _openMember,
+        ),
+      ),
+    );
+  }
+
+  void _openIssue(GmIssue issue) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GmIssueDetailPage(
+          issueId: issue.id,
+          controller: _controller,
+          localeController: widget.localeController,
+          onOpenAnnouncements: _openAnnouncements,
+        ),
+      ),
+    );
+  }
+
+  void _openMember(GmTeamMember member) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GmTeamMemberPage(
+          memberId: member.id,
+          controller: _controller,
+          localeController: widget.localeController,
+          onOpenAnnouncements: _openAnnouncements,
+          onOpenTask: _openTask,
+        ),
+      ),
+    );
+  }
+
+  void _handleSignOut() {
+    if (widget.onSignOut != null) {
+      widget.onSignOut!();
+      return;
+    }
+    showGmToast(context, 'Signed out (Mock GM Preview Mode)');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([_controller, widget.localeController]),
+      builder: (context, _) {
+        final s = GmStrings.of(widget.localeController.locale);
+
+        return Directionality(
+          textDirection: widget.localeController.textDirection,
+          child: Scaffold(
+            backgroundColor: GmColors.bgBottom,
+            body: GmHudBackground(
+              child: SafeArea(
+                bottom: false,
+                child: Stack(
+                  children: [
+                    IndexedStack(
+                      index: _tabIndex,
+                      children: [
+                        GmCommandTab(
+                          controller: _controller,
+                          localeController: widget.localeController,
+                          onOpenAnnouncements: _openAnnouncements,
+                          onSelectRegion: (region) {
+                            setState(() {
+                              _pendingIssuesRegion = region;
+                              _tabIndex = 2; // Jump to Issues filtered by region
+                            });
+                          },
+                          onOpenTask: _openTask,
+                          onOpenIssue: _openIssue,
+                        ),
+                        GmTasksTab(
+                          controller: _controller,
+                          localeController: widget.localeController,
+                          onOpenAnnouncements: _openAnnouncements,
+                          onOpenTask: _openTask,
+                        ),
+                        GmIssuesTab(
+                          controller: _controller,
+                          localeController: widget.localeController,
+                          onOpenAnnouncements: _openAnnouncements,
+                          onOpenIssue: _openIssue,
+                          initialRegionFilter: _pendingIssuesRegion,
+                        ),
+                        GmTeamTab(
+                          controller: _controller,
+                          localeController: widget.localeController,
+                          onOpenAnnouncements: _openAnnouncements,
+                          onOpenMember: _openMember,
+                        ),
+                        GmSettingsTab(
+                          controller: _controller,
+                          localeController: widget.localeController,
+                          onOpenAnnouncements: _openAnnouncements,
+                          onSignOut: _handleSignOut,
+                        ),
+                      ],
+                    ),
+                    // Floating Glassmorphic Bottom Navigation Pill
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: SafeArea(
+                        top: false,
+                        child: GmFloatingNavBar(
+                          currentIndex: _tabIndex,
+                          issuesBadgeCount: _controller.openIssuesBadgeCount,
+                          strings: s,
+                          onSelect: (idx) => setState(() => _tabIndex = idx),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

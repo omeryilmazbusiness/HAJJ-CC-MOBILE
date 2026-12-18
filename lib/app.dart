@@ -9,37 +9,53 @@ import 'features/auth/presentation/pages/authenticated_home_page.dart';
 import 'features/auth/presentation/pages/login_page.dart';
 import 'features/auth/presentation/pages/password_change_page.dart';
 import 'features/auth/state/auth_controller.dart';
+import 'features/gm/presentation/pages/gm_shell_page.dart';
 
 class HajjMobileApp extends StatefulWidget {
   const HajjMobileApp({
     super.key,
     this.authController,
     this.localeController,
+    this.useMockGm,
   });
 
   final AuthController? authController;
   final LocaleController? localeController;
+
+  /// When true (default when no [authController] is injected), launches the
+  /// offline mock Sector GM (Arafat) interface without connecting to backend APIs.
+  final bool? useMockGm;
 
   @override
   State<HajjMobileApp> createState() => _HajjMobileAppState();
 }
 
 class _HajjMobileAppState extends State<HajjMobileApp> {
+  late final bool _useMockGm;
   late final bool _ownsAuthController;
   late final bool _ownsLocaleController;
   AuthApiClient? _ownedApiClient;
-  late final AuthController _authController;
+  AuthController? _authController;
   late final LocaleController _localeController;
 
   @override
   void initState() {
     super.initState();
+    _useMockGm = widget.useMockGm ?? (widget.authController == null);
     _ownsLocaleController = widget.localeController == null;
     _localeController = widget.localeController ?? LocaleController();
 
     _ownsAuthController = widget.authController == null;
-    if (widget.authController != null) {
+    if (_useMockGm) {
+      final config = AppConfig.fromEnvironment();
+      _ownedApiClient = AuthApiClient(
+        config: config,
+        tokenStore: MemoryTokenStore(),
+      );
+      _authController = MockGmAuthController(apiClient: _ownedApiClient!);
+    } else if (widget.authController != null) {
       _authController = widget.authController!;
+      _authController!.initialize();
     } else {
       final config = AppConfig.fromEnvironment();
       _ownedApiClient = AuthApiClient(
@@ -47,15 +63,14 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
         tokenStore: SecureTokenStore(),
       );
       _authController = AuthController(apiClient: _ownedApiClient!);
+      _authController!.initialize();
     }
-
-    _authController.initialize();
   }
 
   @override
   void dispose() {
     if (_ownsAuthController) {
-      _authController.dispose();
+      _authController?.dispose();
     }
     _ownedApiClient?.dispose();
     if (_ownsLocaleController) {
@@ -66,8 +81,12 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
 
   @override
   Widget build(BuildContext context) {
+    final listenables = <Listenable>[
+      _localeController,
+      ?_authController,
+    ];
     return AnimatedBuilder(
-      animation: Listenable.merge([_authController, _localeController]),
+      animation: Listenable.merge(listenables),
       builder: (context, _) {
         return MaterialApp(
           title: 'HAJJ 360 — EMAAR',
@@ -80,32 +99,45 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
   }
 
   Widget _buildScreen() {
-    switch (_authController.phase) {
+    final auth = _authController!;
+    if (_useMockGm) {
+      if (auth.phase == AuthPhase.authenticated) {
+        return GmShellPage(
+          localeController: _localeController,
+          onSignOut: auth.logout,
+        );
+      }
+      return LoginPage(
+        authController: auth,
+        localeController: _localeController,
+      );
+    }
+    switch (auth.phase) {
       case AuthPhase.initializing:
         return _SessionCheckingScreen(
           message: _localeController.strings.sessionChecking,
         );
       case AuthPhase.unauthenticated:
         return LoginPage(
-          authController: _authController,
+          authController: auth,
           localeController: _localeController,
         );
       case AuthPhase.passwordChangeRequired:
         return PasswordChangePage(
-          authController: _authController,
+          authController: auth,
           localeController: _localeController,
         );
       case AuthPhase.authenticated:
-        final user = _authController.user;
+        final user = auth.user;
         if (user == null) {
           return LoginPage(
-            authController: _authController,
+            authController: auth,
             localeController: _localeController,
           );
         }
         return AuthenticatedHomePage(
           user: user,
-          authController: _authController,
+          authController: auth,
           localeController: _localeController,
         );
     }

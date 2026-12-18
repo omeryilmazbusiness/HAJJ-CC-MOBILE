@@ -162,3 +162,70 @@ class AuthController extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// Offline mock [AuthController] for Sector GM preview mode.
+/// Performs zero backend HTTP requests while supporting full sign-out / sign-in flow.
+class MockGmAuthController extends AuthController {
+  MockGmAuthController({required super.apiClient}) {
+    _user = _mockGmUser;
+    _phase = AuthPhase.authenticated;
+  }
+
+  static const UserProfile _mockGmUser = UserProfile(
+    id: 'gm-arafat-1',
+    email: 'faisal.alharbi@emaar.sa',
+    phone: '+966 50 400 2001',
+    fullName: 'Faisal Al-Harbi',
+    status: 'active',
+    passwordChangeRequired: false,
+    scopeVersion: 1,
+    tenant: TenantInfo(slug: 'emaar', name: 'EMAAR'),
+    roles: [
+      RoleGrant(
+        id: 'role-assign-gm-1',
+        roleId: 'role-sector-gm',
+        roleName: 'Sector GM',
+        level: 2,
+        scopeType: 'sector',
+        scopeId: 'arafat',
+      ),
+    ],
+    permissions: [
+      'task.read.subtree',
+      'task.verify',
+      'task.submit_test',
+      'qms.issue.read.subtree',
+      'qms.issue.manage',
+      'media.upload',
+      'checklist.submit',
+    ],
+  );
+
+  @override
+  Future<void> initialize() async {
+    if (_disposed) return;
+    _setState(AuthPhase.authenticated, _mockGmUser);
+  }
+
+  @override
+  Future<void> login({
+    required String identifier,
+    required String password,
+    required bool rememberDevice,
+  }) async {
+    if (_disposed) return;
+    _setState(AuthPhase.authenticated, _mockGmUser);
+  }
+
+  @override
+  Future<void> logout() async {
+    if (_disposed) return;
+    _setState(AuthPhase.unauthenticated, null);
+  }
+
+  @override
+  Future<void> logoutAll() async {
+    if (_disposed) return;
+    _setState(AuthPhase.unauthenticated, null);
+  }
+}
