@@ -115,6 +115,37 @@ class GmStrings {
   // Evidence / Camera
   String get photoRequiredToFinish =>
       isAr ? 'الصورة مطلوبة لإنهاء المهمة' : 'Photo required to finish';
+  String get photoOptionalBadge =>
+      isAr ? 'إثبات بالصورة (اختياري)' : 'Photo evidence (optional)';
+  String get allClearAttention => isAr
+      ? 'لا توجد مهام متأخرة أو بلاغات حرجة حالياً'
+      : 'No overdue tasks or critical issues right now';
+  String callingToast(String name, String phone) =>
+      isAr ? 'جارٍ الاتصال بـ $name ($phone)…' : 'Calling $name ($phone)…';
+  String messageSentToast(String name) =>
+      isAr ? 'تم إرسال الرسالة إلى $name' : 'Message sent to $name';
+  String reportsToLine(String label) =>
+      isAr ? 'يتبع لـ $label' : 'Reports to $label';
+  String get aboutDescription => isAr
+      ? 'وحدة عمليات مدير القطاع (عرفات) للجوال — وضع البيانات التجريبية.'
+      : 'Sector GM (Arafat) Mobile Operations Console — Mock Data Mode.';
+  String get signedOutMockToast => isAr
+      ? 'تم تسجيل الخروج (الوضع التجريبي)'
+      : 'Signed out (Mock GM Preview Mode)';
+  String taskReassignedToast(String name) =>
+      isAr ? 'تم إسناد المهمة إلى $name' : 'Task assigned to $name';
+  String get issueResolvedToast =>
+      isAr ? 'تم تعيين البلاغ كمحلول' : 'Issue marked as resolved';
+  String get issueEscalatedToast =>
+      isAr ? 'تم إرسال البلاغ إلى GPM' : 'Issue sent to GPM';
+  String get taskSubmittedApprovalToast => isAr
+      ? 'تم الإرسال وبانتظار اعتماد مدير المخيم / GPM'
+      : 'Submitted — pending Camp Manager / GPM approval';
+  String get taskCompletedToast =>
+      isAr ? 'تم إنهاء المهمة بنجاح' : 'Task completed';
+  String taskSplitToast(int count) => isAr
+      ? 'تم تقسيم المهمة وإسنادها إلى $count أعضاء'
+      : 'Task split and assigned to $count team members';
   String get uploadFromGallery =>
       isAr ? 'رفع من المعرض' : 'Upload from gallery';
   String get evidenceNoteHint =>

@@ -129,6 +129,7 @@ class GmController extends ChangeNotifier {
     final idx = _tasks.indexWhere((t) => t.id == taskId);
     if (idx == -1) return;
     final task = _tasks[idx];
+    final wasOverdue = task.isOverdue;
     final nextStatus = task.requiresApproval
         ? GmTaskStatus.pendingApproval
         : GmTaskStatus.completed;
@@ -136,6 +137,11 @@ class GmController extends ChangeNotifier {
       status: nextStatus,
       progressPercent: 100,
       evidences: [...task.evidences, evidence],
+    );
+    _adjustMemberTaskCounts(
+      task.assigneeId,
+      openDelta: nextStatus == GmTaskStatus.completed ? -1 : 0,
+      overdueDelta: wasOverdue ? -1 : 0,
     );
     notifyListeners();
   }
@@ -170,12 +176,38 @@ class GmController extends ChangeNotifier {
     final member = memberById(memberId);
     if (taskIdx == -1 || member == null) return;
     final task = _tasks[taskIdx];
+    final oldAssigneeId = task.assigneeId;
+    if (oldAssigneeId == member.id) return;
     _tasks[taskIdx] = task.copyWith(
       assignedToMe: false,
       assigneeId: member.id,
       assigneeName: member.name,
     );
+    _adjustMemberTaskCounts(
+      oldAssigneeId,
+      openDelta: -1,
+      overdueDelta: task.isOverdue ? -1 : 0,
+    );
+    _adjustMemberTaskCounts(
+      member.id,
+      openDelta: 1,
+      overdueDelta: task.isOverdue ? 1 : 0,
+    );
     notifyListeners();
+  }
+
+  void _adjustMemberTaskCounts(
+    String memberId, {
+    int openDelta = 0,
+    int overdueDelta = 0,
+  }) {
+    final mIdx = _team.indexWhere((m) => m.id == memberId);
+    if (mIdx == -1) return;
+    final m = _team[mIdx];
+    _team[mIdx] = m.copyWith(
+      openTasks: (m.openTasks + openDelta).clamp(0, 999),
+      overdueTasks: (m.overdueTasks + overdueDelta).clamp(0, 999),
+    );
   }
 
   /// Marks a QMS issue as resolved.

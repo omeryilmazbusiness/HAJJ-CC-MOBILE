@@ -30,14 +30,14 @@ class GmCommandTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = GmStrings.of(localeController.locale);
     final stats = controller.currentProgramStats;
-    final overdueTask = controller.tasks.firstWhere(
-      (t) => t.id == 'task-tm-1',
-      orElse: () => controller.tasks.first,
-    );
-    final criticalIssue = controller.issues.firstWhere(
-      (i) => i.id == 'iss-1',
-      orElse: () => controller.issues.first,
-    );
+    final overdueTasks = controller.tasks.where((t) => t.isOverdue).toList();
+    final GmTask? overdueTask =
+        overdueTasks.isEmpty ? null : overdueTasks.first;
+    final criticalIssues = controller.issues
+        .where((i) => i.severity == GmIssueSeverity.critical && !i.isResolved)
+        .toList();
+    final GmIssue? criticalIssue =
+        criticalIssues.isEmpty ? null : criticalIssues.first;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
@@ -284,103 +284,130 @@ class GmCommandTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        // Overdue Task attention row
-        InkWell(
-          onTap: () => onOpenTask(overdueTask),
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
+        if (overdueTask == null && criticalIssue == null)
+          GmGlassCard(
             child: Row(
               children: [
                 const Icon(
-                  Icons.access_time_rounded,
-                  color: GmColors.coral,
-                  size: 28,
+                  Icons.check_circle_outline_rounded,
+                  color: GmColors.emerald,
+                  size: 24,
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.overdueTaskBadge,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.9,
-                          color: GmColors.coral,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        s.isAr ? overdueTask.titleAr : overdueTask.title,
-                        style: const TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w700,
-                          color: GmColors.textPrimary,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    s.allClearAttention,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: GmColors.textSecondary,
+                    ),
                   ),
-                ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: GmColors.textMuted,
                 ),
               ],
             ),
-          ),
-        ),
-        const Divider(color: GmColors.divider, height: 1),
-        // Critical Issue attention row
-        InkWell(
-          onTap: () => onOpenIssue(criticalIssue),
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.warning_amber_rounded,
-                  color: GmColors.amber,
-                  size: 28,
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.criticalIssueBadge,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.9,
-                          color: GmColors.amber,
-                        ),
+          )
+        else ...[
+          if (overdueTask != null)
+            InkWell(
+              onTap: () => onOpenTask(overdueTask),
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.access_time_rounded,
+                      color: GmColors.coral,
+                      size: 28,
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.overdueTaskBadge,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.9,
+                              color: GmColors.coral,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            s.isAr ? overdueTask.titleAr : overdueTask.title,
+                            style: const TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w700,
+                              color: GmColors.textPrimary,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        s.isAr ? criticalIssue.titleAr : criticalIssue.title,
-                        style: const TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w700,
-                          color: GmColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: GmColors.textMuted,
+                    ),
+                  ],
                 ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: GmColors.textMuted,
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
+          if (overdueTask != null && criticalIssue != null)
+            const Divider(color: GmColors.divider, height: 1),
+          if (criticalIssue != null)
+            InkWell(
+              onTap: () => onOpenIssue(criticalIssue),
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      color: GmColors.amber,
+                      size: 28,
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.criticalIssueBadge,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.9,
+                              color: GmColors.amber,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            s.isAr
+                                ? criticalIssue.titleAr
+                                : criticalIssue.title,
+                            style: const TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w700,
+                              color: GmColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: GmColors.textMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ],
     );
   }

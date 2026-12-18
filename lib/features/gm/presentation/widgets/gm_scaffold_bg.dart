@@ -6,7 +6,8 @@ import '../../../../core/i18n/app_locale.dart';
 import '../../models/gm_models.dart';
 import '../../i18n/gm_strings.dart';
 
-/// Shows a toast/snackbar notification, immediately removing any existing one.
+/// Shows a toast/snackbar notification above the floating nav bar,
+/// immediately removing any existing one.
 void showGmToast(BuildContext context, String message) {
   final messenger = ScaffoldMessenger.of(context);
   messenger
@@ -16,6 +17,11 @@ void showGmToast(BuildContext context, String message) {
       SnackBar(
         backgroundColor: const Color(0xFF0E2336),
         behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 92),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: GmColors.sky.withValues(alpha: 0.3)),
+        ),
         duration: const Duration(seconds: 2),
         content: Text(
           message,

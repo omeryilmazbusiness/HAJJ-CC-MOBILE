@@ -294,6 +294,30 @@ class GmTeamMember {
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
+
+  GmTeamMember copyWith({
+    int? openTasks,
+    int? overdueTasks,
+    int? issuesCount,
+  }) {
+    return GmTeamMember(
+      id: id,
+      name: name,
+      role: role,
+      assignmentLabel: assignmentLabel,
+      reportsToLabel: reportsToLabel,
+      region: region,
+      phone: phone,
+      online: online,
+      openTasks: openTasks ?? this.openTasks,
+      overdueTasks: overdueTasks ?? this.overdueTasks,
+      issuesCount: issuesCount ?? this.issuesCount,
+      cahiziyeProgress: cahiziyeProgress,
+      imtithalProgress: imtithalProgress,
+      qAndQProgress: qAndQProgress,
+      avatarAccent: avatarAccent,
+    );
+  }
 }
 
 class GmAnnouncement {

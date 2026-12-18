@@ -37,6 +37,7 @@ class _GmShellPageState extends State<GmShellPage> {
   late final GmController _controller;
   int _tabIndex = 0;
   GmRegion? _pendingIssuesRegion;
+  int _regionSelectionVersion = 0;
 
   @override
   void initState() {
@@ -107,7 +108,8 @@ class _GmShellPageState extends State<GmShellPage> {
       widget.onSignOut!();
       return;
     }
-    showGmToast(context, 'Signed out (Mock GM Preview Mode)');
+    final s = GmStrings.of(widget.localeController.locale);
+    showGmToast(context, s.signedOutMockToast);
   }
 
   @override
@@ -136,6 +138,7 @@ class _GmShellPageState extends State<GmShellPage> {
                           onSelectRegion: (region) {
                             setState(() {
                               _pendingIssuesRegion = region;
+                              _regionSelectionVersion++;
                               _tabIndex = 2; // Jump to Issues filtered by region
                             });
                           },
@@ -154,6 +157,7 @@ class _GmShellPageState extends State<GmShellPage> {
                           onOpenAnnouncements: _openAnnouncements,
                           onOpenIssue: _openIssue,
                           initialRegionFilter: _pendingIssuesRegion,
+                          regionSelectionVersion: _regionSelectionVersion,
                         ),
                         GmTeamTab(
                           controller: _controller,

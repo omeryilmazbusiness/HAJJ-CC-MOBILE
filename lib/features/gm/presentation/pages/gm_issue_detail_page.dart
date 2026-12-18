@@ -21,7 +21,8 @@ class GmIssueDetailPage extends StatelessWidget {
   final VoidCallback onOpenAnnouncements;
 
   void _mockCall(BuildContext context, String name, String phone) {
-    showGmToast(context, 'Calling $name ($phone)…');
+    final s = GmStrings.of(localeController.locale);
+    showGmToast(context, s.callingToast(name, phone));
   }
 
   Future<void> _openEscalateSheet(BuildContext context, GmIssue issue) async {
@@ -345,8 +346,10 @@ class GmIssueDetailPage extends StatelessWidget {
                         width: double.infinity,
                         child: FilledButton.icon(
                           key: const Key('issue_mark_resolved_button'),
-                          onPressed: () =>
-                              controller.resolveIssue(issueId: issue.id),
+                          onPressed: () {
+                            controller.resolveIssue(issueId: issue.id);
+                            showGmToast(context, s.issueResolvedToast);
+                          },
                           icon: const Icon(Icons.check_circle_outline_rounded),
                           label: Text(
                             s.markResolved,
@@ -512,6 +515,7 @@ class _EscalateIssueSheetState extends State<_EscalateIssueSheet> {
                     reason: reason,
                   );
                   Navigator.of(context).pop();
+                  showGmToast(context, s.issueEscalatedToast);
                 },
                 style: FilledButton.styleFrom(
                   backgroundColor: GmColors.purple,

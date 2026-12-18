@@ -25,7 +25,8 @@ class GmTeamMemberPage extends StatelessWidget {
   final ValueChanged<GmTask> onOpenTask;
 
   void _mockCall(BuildContext context, GmTeamMember member) {
-    showGmToast(context, 'Calling ${member.name} (${member.phone})…');
+    final s = GmStrings.of(localeController.locale);
+    showGmToast(context, s.callingToast(member.name, member.phone));
   }
 
   Future<void> _openMessageSheet(
@@ -40,7 +41,8 @@ class GmTeamMemberPage extends StatelessWidget {
         memberName: member.name,
         localeController: localeController,
         onSent: () {
-          showGmToast(context, 'Message sent to ${member.name}');
+          final s = GmStrings.of(localeController.locale);
+          showGmToast(context, s.messageSentToast(member.name));
         },
       ),
     );
@@ -131,6 +133,7 @@ class GmTeamMemberPage extends StatelessWidget {
                             memberId: member.id,
                           );
                           Navigator.of(ctx).pop();
+                          showGmToast(context, s.taskReassignedToast(member.name));
                         },
                         padding: const EdgeInsets.all(14),
                         child: Row(
@@ -250,7 +253,7 @@ class GmTeamMemberPage extends StatelessWidget {
                     const SizedBox(height: 4),
                     Center(
                       child: Text(
-                        'Reports to ${member.reportsToLabel}',
+                        s.reportsToLine(member.reportsToLabel),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 12.5,

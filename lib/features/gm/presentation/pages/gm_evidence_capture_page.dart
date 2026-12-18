@@ -13,10 +13,12 @@ class GmEvidenceCapturePage extends StatefulWidget {
     super.key,
     required this.locationLabel,
     required this.localeController,
+    this.photoRequired = true,
   });
 
   final String locationLabel;
   final LocaleController localeController;
+  final bool photoRequired;
 
   @override
   State<GmEvidenceCapturePage> createState() => _GmEvidenceCapturePageState();
@@ -128,7 +130,9 @@ class _GmEvidenceCapturePageState extends State<GmEvidenceCapturePage> {
                               const SizedBox(width: 8),
                               Flexible(
                                 child: Text(
-                                  s.photoRequiredToFinish,
+                                  widget.photoRequired
+                                      ? s.photoRequiredToFinish
+                                      : s.photoOptionalBadge,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(

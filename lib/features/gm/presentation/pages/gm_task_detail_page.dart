@@ -29,6 +29,7 @@ class GmTaskDetailPage extends StatelessWidget {
         builder: (_) => GmEvidenceCapturePage(
           locationLabel: '${task.campName} · ${task.areaName}',
           localeController: localeController,
+          photoRequired: task.photoRequired,
         ),
       ),
     );
@@ -37,6 +38,15 @@ class GmTaskDetailPage extends StatelessWidget {
         taskId: task.id,
         evidence: evidence,
       );
+      if (context.mounted) {
+        final s = GmStrings.of(localeController.locale);
+        showGmToast(
+          context,
+          task.requiresApproval
+              ? s.taskSubmittedApprovalToast
+              : s.taskCompletedToast,
+        );
+      }
     }
   }
 
@@ -680,7 +690,9 @@ class _SplitAssignSheetState extends State<_SplitAssignSheet> {
                                   memberIds: _selectedIds.toList(),
                                   note: _noteController.text,
                                 );
+                                final count = _selectedIds.length;
                                 Navigator.of(context).pop();
+                                showGmToast(context, s.taskSplitToast(count));
                               },
                         style: FilledButton.styleFrom(
                           backgroundColor: GmColors.sky,

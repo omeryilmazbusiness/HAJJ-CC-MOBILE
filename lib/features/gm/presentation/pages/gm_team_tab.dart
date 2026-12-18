@@ -48,7 +48,8 @@ class _GmTeamTabState extends State<GmTeamTab> {
   }
 
   void _mockCall(BuildContext context, String name, String phone) {
-    showGmToast(context, 'Calling $name ($phone)…');
+    final s = GmStrings.of(widget.localeController.locale);
+    showGmToast(context, s.callingToast(name, phone));
   }
 
   @override

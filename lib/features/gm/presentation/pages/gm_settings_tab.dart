@@ -189,9 +189,9 @@ class GmSettingsTab extends StatelessWidget {
                   'HAJJ 360 · v1.0',
                   style: TextStyle(color: GmColors.textPrimary),
                 ),
-                content: const Text(
-                  'Sector GM (Arafat) Mobile Operations Console — Mock Data Mode.',
-                  style: TextStyle(color: GmColors.textSecondary),
+                content: Text(
+                  s.aboutDescription,
+                  style: const TextStyle(color: GmColors.textSecondary),
                 ),
                 actions: [
                   TextButton(

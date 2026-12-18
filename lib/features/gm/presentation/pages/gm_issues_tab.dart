@@ -16,6 +16,7 @@ class GmIssuesTab extends StatefulWidget {
     required this.onOpenAnnouncements,
     required this.onOpenIssue,
     this.initialRegionFilter,
+    this.regionSelectionVersion = 0,
   });
 
   final GmController controller;
@@ -23,6 +24,7 @@ class GmIssuesTab extends StatefulWidget {
   final VoidCallback onOpenAnnouncements;
   final ValueChanged<GmIssue> onOpenIssue;
   final GmRegion? initialRegionFilter;
+  final int regionSelectionVersion;
 
   @override
   State<GmIssuesTab> createState() => _GmIssuesTabState();
@@ -42,7 +44,7 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
   @override
   void didUpdateWidget(covariant GmIssuesTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialRegionFilter != oldWidget.initialRegionFilter &&
+    if (widget.regionSelectionVersion != oldWidget.regionSelectionVersion &&
         widget.initialRegionFilter != null) {
       _regionFilter = widget.initialRegionFilter;
       _assignedToMeOnly = false;
@@ -62,13 +64,19 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
         case _IssueFilter.all:
           return true;
         case _IssueFilter.critical:
-          return i.severity == GmIssueSeverity.critical && !i.isEscalated;
+          return i.severity == GmIssueSeverity.critical &&
+              !i.isEscalated &&
+              !i.isResolved;
         case _IssueFilter.major:
-          return i.severity == GmIssueSeverity.major && !i.isEscalated;
+          return i.severity == GmIssueSeverity.major &&
+              !i.isEscalated &&
+              !i.isResolved;
         case _IssueFilter.minor:
-          return i.severity == GmIssueSeverity.minor && !i.isEscalated;
+          return i.severity == GmIssueSeverity.minor &&
+              !i.isEscalated &&
+              !i.isResolved;
         case _IssueFilter.escalated:
-          return i.isEscalated;
+          return i.isEscalated && !i.isResolved;
       }
     }).toList();
   }
@@ -84,15 +92,31 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
     final scope = _scopeIssues;
     final countAll = scope.length;
     final countCritical = scope
-        .where((i) => i.severity == GmIssueSeverity.critical && !i.isEscalated)
+        .where(
+          (i) =>
+              i.severity == GmIssueSeverity.critical &&
+              !i.isEscalated &&
+              !i.isResolved,
+        )
         .length;
     final countMajor = scope
-        .where((i) => i.severity == GmIssueSeverity.major && !i.isEscalated)
+        .where(
+          (i) =>
+              i.severity == GmIssueSeverity.major &&
+              !i.isEscalated &&
+              !i.isResolved,
+        )
         .length;
     final countMinor = scope
-        .where((i) => i.severity == GmIssueSeverity.minor && !i.isEscalated)
+        .where(
+          (i) =>
+              i.severity == GmIssueSeverity.minor &&
+              !i.isEscalated &&
+              !i.isResolved,
+        )
         .length;
-    final countEscalated = scope.where((i) => i.isEscalated).length;
+    final countEscalated =
+        scope.where((i) => i.isEscalated && !i.isResolved).length;
 
     final visibleIssues = _filteredIssues;
 
