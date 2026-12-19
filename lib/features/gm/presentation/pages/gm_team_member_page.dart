@@ -222,6 +222,7 @@ class GmTeamMemberPage extends StatelessWidget {
                         showOnlineDot: true,
                         online: member.online,
                         showGlowRing: true,
+                        photo: gmPhotoFor(member.name),
                       ),
                     ),
                     const SizedBox(height: 18),

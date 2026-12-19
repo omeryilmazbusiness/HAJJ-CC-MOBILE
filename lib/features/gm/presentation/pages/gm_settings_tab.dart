@@ -28,7 +28,7 @@ class GmSettingsTab extends StatelessWidget {
     final prefs = controller.notificationPrefs;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 128),
       children: [
         GmTopBar(
           localeController: localeController,
@@ -64,7 +64,7 @@ class GmSettingsTab extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: EdgeInsets.zero,
               child: GmHeaderActions(
                 localeController: localeController,
                 unreadAnnouncements: controller.unreadAnnouncementsCount,
@@ -76,41 +76,56 @@ class GmSettingsTab extends StatelessWidget {
         const SizedBox(height: 20),
 
         // Profile header
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        Row(
           children: [
-            const Text(
-              GmMockData.gmName,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: GmColors.textPrimary,
-              ),
+            const GmAvatar(
+              initials: 'FH',
+              accent: GmColors.sky,
+              size: 72,
+              showGlowRing: true,
+              photo: 'assets/images/avatars/891bb.jpg',
             ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                const Text(
-                  '★★★',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: GmColors.amber,
-                    letterSpacing: 1.4,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    s.gmRoleFull,
-                    overflow: TextOverflow.ellipsis,
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.isAr ? 'فيصل الحربي' : GmMockData.gmName,
                     style: const TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 22,
                       fontWeight: FontWeight.w600,
-                      color: GmColors.amber,
+                      letterSpacing: -0.3,
+                      color: GmColors.textPrimary,
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Text(
+                        '★★★',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: GmColors.amber,
+                          letterSpacing: 1.4,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          s.gmRoleFull,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: GmColors.amber,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),

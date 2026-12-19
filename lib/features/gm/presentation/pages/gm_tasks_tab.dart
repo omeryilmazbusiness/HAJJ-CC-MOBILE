@@ -83,7 +83,7 @@ class _GmTasksTabState extends State<GmTasksTab> {
     final visibleTasks = _filteredTasks;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 128),
       children: gmStagger([
         GmTopBar(
           localeController: widget.localeController,
@@ -119,7 +119,7 @@ class _GmTasksTabState extends State<GmTasksTab> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: EdgeInsets.zero,
               child: GmHeaderActions(
                 localeController: widget.localeController,
                 unreadAnnouncements: widget.controller.unreadAnnouncementsCount,

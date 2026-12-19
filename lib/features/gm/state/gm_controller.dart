@@ -90,6 +90,14 @@ class GmController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void markAnnouncementRead(String id) {
+    final i = _announcements.indexWhere((a) => a.id == id);
+    if (i >= 0 && !_announcements[i].read) {
+      _announcements[i] = _announcements[i].copyWith(read: true);
+      notifyListeners();
+    }
+  }
+
   void markAllAnnouncementsRead() {
     for (var i = 0; i < _announcements.length; i++) {
       if (!_announcements[i].read) {

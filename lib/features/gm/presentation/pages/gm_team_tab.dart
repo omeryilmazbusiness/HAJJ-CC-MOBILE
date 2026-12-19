@@ -59,7 +59,7 @@ class _GmTeamTabState extends State<GmTeamTab> {
     final members = _filtered(s);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 128),
       children: gmStagger([
         GmTopBar(
           localeController: widget.localeController,
@@ -95,7 +95,7 @@ class _GmTeamTabState extends State<GmTeamTab> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: EdgeInsets.zero,
               child: GmHeaderActions(
                 localeController: widget.localeController,
                 unreadAnnouncements: widget.controller.unreadAnnouncementsCount,
@@ -121,8 +121,10 @@ class _GmTeamTabState extends State<GmTeamTab> {
                 const GmAvatar(
                   initials: 'AQ',
                   accent: GmColors.purple,
-                  size: 46,
+                  size: 40,
                   showGlowRing: true,
+                  ringColor: GmColors.purple,
+                  photo: 'assets/images/avatars/f4bb5.jpg',
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -234,15 +236,16 @@ class _GmTeamTabState extends State<GmTeamTab> {
                 onTap: () => widget.onOpenMember(m),
                 borderRadius: BorderRadius.circular(14),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Row(
                     children: [
                       GmAvatar(
                         initials: m.initials,
                         accent: m.avatarAccent,
-                        size: 52,
+                        size: 46,
                         showOnlineDot: true,
                         online: m.online,
+                        photo: gmPhotoFor(m.name),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
