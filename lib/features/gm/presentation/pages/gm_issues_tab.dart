@@ -4,6 +4,7 @@ import '../../../../core/i18n/app_locale.dart';
 import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
+import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
 
 enum _IssueFilter { all, critical, major, minor, escalated }
@@ -122,7 +123,7 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
-      children: [
+      children: gmStagger([
         GmTopBar(
           localeController: widget.localeController,
           unreadAnnouncements: widget.controller.unreadAnnouncementsCount,
@@ -300,7 +301,7 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
               ),
             ),
           ),
-      ],
+      ]),
     );
   }
 }

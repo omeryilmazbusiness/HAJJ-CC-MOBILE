@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:camera/camera.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/i18n/app_locale.dart';
@@ -28,24 +32,305 @@ class _GmEvidenceCapturePageState extends State<GmEvidenceCapturePage> {
   bool _flashOn = false;
   bool _frontCamera = false;
   bool _captured = false;
+  bool _shutterFlash = false;
+  bool _busy = false;
+  bool _cameraLoading = true;
+  String? _cameraError;
   String _source = 'camera';
   DateTime? _capturedAt;
+  Uint8List? _imageBytes;
+  CameraController? _camera;
+  List<CameraDescription> _cameras = const [];
   final TextEditingController _noteController = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
 
   static const String _mockCoordinates = '21.3549° N, 39.9841° E';
 
+  bool get _ar => widget.localeController.textDirection == TextDirection.rtl;
+
+  String _t(String en, String ar) => _ar ? ar : en;
+
+  @override
+  void initState() {
+    super.initState();
+    _initCamera();
+  }
+
   @override
   void dispose() {
+    _camera?.dispose();
     _noteController.dispose();
     super.dispose();
   }
 
-  void _capture({required String source}) {
+  Future<void> _initCamera() async {
+    if (!mounted) return;
     setState(() {
-      _captured = true;
-      _source = source;
-      _capturedAt = DateTime.now();
+      _cameraLoading = true;
+      _cameraError = null;
     });
+    final previous = _camera;
+    if (previous != null) {
+      setState(() => _camera = null);
+      await previous.dispose();
+    }
+    try {
+      if (_cameras.isEmpty) {
+        _cameras = await availableCameras();
+      }
+      if (_cameras.isEmpty) {
+        throw CameraException('noCamera', 'No camera found on this device.');
+      }
+      final wanted = _frontCamera
+          ? CameraLensDirection.front
+          : CameraLensDirection.back;
+      final description = _cameras.firstWhere(
+        (c) => c.lensDirection == wanted,
+        orElse: () => _cameras.first,
+      );
+      final controller = CameraController(
+        description,
+        ResolutionPreset.high,
+        enableAudio: false,
+      );
+      await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _camera = controller;
+        _cameraLoading = false;
+        _flashOn = false;
+      });
+    } on CameraException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _cameraError = e.description ?? e.code;
+        _cameraLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _cameraError = e.toString();
+        _cameraLoading = false;
+      });
+    }
+  }
+
+  Future<void> _toggleFlash() async {
+    final next = !_flashOn;
+    setState(() => _flashOn = next);
+    try {
+      await _camera?.setFlashMode(next ? FlashMode.torch : FlashMode.off);
+    } catch (_) {
+      // Torch is not available on every device / browser.
+    }
+  }
+
+  Future<void> _shoot() async {
+    final cam = _camera;
+    if (cam == null || !cam.value.isInitialized || _busy) return;
+    setState(() {
+      _busy = true;
+      _shutterFlash = true;
+    });
+    try {
+      final file = await cam.takePicture();
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _imageBytes = bytes;
+        _captured = true;
+        _source = 'camera';
+        _capturedAt = DateTime.now();
+      });
+    } catch (_) {
+      if (mounted) {
+        showGmToast(
+          context,
+          _t('Could not take the photo. Try again.',
+              'تعذّر التقاط الصورة. حاول مرة أخرى.'),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        Future<void>.delayed(const Duration(milliseconds: 160), () {
+          if (mounted) setState(() => _shutterFlash = false);
+        });
+      }
+    }
+  }
+
+  Future<void> _pick(ImageSource source) async {
+    try {
+      final file = await _picker.pickImage(
+        source: source,
+        maxWidth: 2400,
+        imageQuality: 88,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _imageBytes = bytes;
+        _captured = true;
+        _source = source == ImageSource.camera ? 'camera' : 'gallery';
+        _capturedAt = DateTime.now();
+      });
+    } catch (_) {
+      if (mounted) {
+        showGmToast(
+          context,
+          _t('Could not open the photo source.', 'تعذّر فتح مصدر الصورة.'),
+        );
+      }
+    }
+  }
+
+  void _retake() {
+    setState(() {
+      _captured = false;
+      _imageBytes = null;
+      _capturedAt = null;
+    });
+  }
+
+  Widget _buildViewfinder() {
+    final cam = _camera;
+    final Widget layer;
+    if (_captured && _imageBytes != null) {
+      layer = Image.memory(
+        _imageBytes!,
+        key: const ValueKey('captured'),
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+      );
+    } else if (cam != null && cam.value.isInitialized) {
+      layer = LayoutBuilder(
+        key: const ValueKey('live'),
+        builder: (context, c) {
+          final boxAspect = c.maxWidth / c.maxHeight;
+          var scale = 1 / (cam.value.aspectRatio * boxAspect);
+          if (scale < 1) scale = 1 / scale;
+          return ClipRect(
+            child: Transform.scale(
+              scale: scale,
+              child: Center(child: CameraPreview(cam)),
+            ),
+          );
+        },
+      );
+    } else {
+      layer = Stack(
+        key: const ValueKey('fallback'),
+        fit: StackFit.expand,
+        children: [
+          CustomPaint(painter: _ArafatTentScenePainter(flashBoost: false)),
+          Container(color: const Color(0x99050811)),
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: _cameraLoading
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          width: 30,
+                          height: 30,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.6,
+                            color: GmColors.sky,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          _t('Starting camera…', 'جارٍ تشغيل الكاميرا…'),
+                          style: const TextStyle(
+                            color: GmColors.textSecondary,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.no_photography_outlined,
+                          color: GmColors.amber,
+                          size: 38,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          _t(
+                            'Camera access is needed to take the photo.',
+                            'الوصول إلى الكاميرا مطلوب لالتقاط الصورة.',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: GmColors.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _t(
+                            'Allow the camera in your browser or phone settings, then try again.',
+                            'اسمح بالكاميرا من إعدادات المتصفح أو الهاتف ثم أعد المحاولة.',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: GmColors.textMuted,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          key: const Key('evidence_retry_camera_button'),
+                          onPressed: _initCamera,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: GmColors.sky,
+                            foregroundColor: const Color(0xFF04111F),
+                          ),
+                          child: Text(_t('Try again', 'إعادة المحاولة')),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton(
+                          key: const Key('evidence_phone_camera_button'),
+                          onPressed: () => _pick(ImageSource.camera),
+                          child: Text(
+                            _t('Open phone camera', 'فتح كاميرا الهاتف'),
+                            style: const TextStyle(color: GmColors.sky),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ],
+      );
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 320),
+          switchInCurve: Curves.easeOutCubic,
+          child: layer,
+        ),
+        IgnorePointer(
+          child: AnimatedOpacity(
+            opacity: _shutterFlash ? 0.85 : 0.0,
+            duration: Duration(milliseconds: _shutterFlash ? 40 : 220),
+            child: Container(color: Colors.white),
+          ),
+        ),
+      ],
+    );
   }
 
   void _submit() {
@@ -55,6 +340,7 @@ class _GmEvidenceCapturePageState extends State<GmEvidenceCapturePage> {
       locationLabel: widget.locationLabel,
       coordinates: _mockCoordinates,
       source: _source,
+      imageBytes: _imageBytes,
       note: _noteController.text.trim().isEmpty
           ? null
           : _noteController.text.trim(),
@@ -162,13 +448,9 @@ class _GmEvidenceCapturePageState extends State<GmEvidenceCapturePage> {
                       fit: StackFit.expand,
                       children: [
                         // Stylized Arafat tents preview matching Page 7
-                        CustomPaint(
-                          painter: _ArafatTentScenePainter(
-                            flashBoost: _flashOn || _captured,
-                          ),
-                        ),
+                        _buildViewfinder(),
                         // 3x3 Grid & Amber corner focus brackets
-                        if (!_captured)
+                        if (!_captured && _camera != null)
                           const CustomPaint(
                             painter: _CameraGridBracketPainter(),
                           ),
@@ -241,7 +523,7 @@ class _GmEvidenceCapturePageState extends State<GmEvidenceCapturePage> {
                   children: [
                     // Flash toggle
                     InkWell(
-                      onTap: () => setState(() => _flashOn = !_flashOn),
+                      onTap: _toggleFlash,
                       borderRadius: BorderRadius.circular(28),
                       child: Container(
                         width: 52,
@@ -269,7 +551,7 @@ class _GmEvidenceCapturePageState extends State<GmEvidenceCapturePage> {
                     // Shutter button
                     GestureDetector(
                       key: const Key('evidence_shutter_button'),
-                      onTap: () => _capture(source: 'camera'),
+                      onTap: _shoot,
                       child: Container(
                         width: 78,
                         height: 78,
@@ -278,7 +560,10 @@ class _GmEvidenceCapturePageState extends State<GmEvidenceCapturePage> {
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white, width: 3.5),
                         ),
-                        child: Container(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 140),
+                          curve: Curves.easeOut,
+                          margin: EdgeInsets.all(_busy ? 9.0 : 0.0),
                           decoration: const BoxDecoration(
                             shape: BoxShape.circle,
                             color: Colors.white,
@@ -289,7 +574,10 @@ class _GmEvidenceCapturePageState extends State<GmEvidenceCapturePage> {
                     const SizedBox(width: 34),
                     // Switch camera
                     InkWell(
-                      onTap: () => setState(() => _frontCamera = !_frontCamera),
+                      onTap: () {
+                        setState(() => _frontCamera = !_frontCamera);
+                        _initCamera();
+                      },
                       borderRadius: BorderRadius.circular(28),
                       child: Container(
                         width: 52,
@@ -312,7 +600,7 @@ class _GmEvidenceCapturePageState extends State<GmEvidenceCapturePage> {
                 // Upload from gallery pill
                 InkWell(
                   key: const Key('evidence_gallery_button'),
-                  onTap: () => _capture(source: 'gallery'),
+                  onTap: () => _pick(ImageSource.gallery),
                   borderRadius: BorderRadius.circular(26),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -387,8 +675,7 @@ class _GmEvidenceCapturePageState extends State<GmEvidenceCapturePage> {
                         children: [
                           Expanded(
                             child: OutlinedButton(
-                              onPressed: () =>
-                                  setState(() => _captured = false),
+                              onPressed: _retake,
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: GmColors.textSecondary,
                                 side: const BorderSide(

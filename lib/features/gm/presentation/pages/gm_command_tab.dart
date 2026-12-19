@@ -6,6 +6,7 @@ import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
 import '../widgets/gm_charts.dart';
+import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
 
 class GmCommandTab extends StatelessWidget {
@@ -41,7 +42,7 @@ class GmCommandTab extends StatelessWidget {
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
-      children: [
+      children: gmStagger([
         GmTopBar(
           localeController: localeController,
           unreadAnnouncements: controller.unreadAnnouncementsCount,
@@ -408,7 +409,7 @@ class GmCommandTab extends StatelessWidget {
               ),
             ),
         ],
-      ],
+      ]),
     );
   }
 }

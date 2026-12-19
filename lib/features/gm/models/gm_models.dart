@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 enum GmProgram { cahiziye, imtithal, qAndQ }
@@ -26,6 +28,7 @@ class GmEvidence {
     required this.coordinates,
     required this.source,
     this.note,
+    this.imageBytes,
   });
 
   final String id;
@@ -34,6 +37,7 @@ class GmEvidence {
   final String coordinates;
   final String source; // 'camera' or 'gallery'
   final String? note;
+  final Uint8List? imageBytes;
 }
 
 class GmChecklistItem {

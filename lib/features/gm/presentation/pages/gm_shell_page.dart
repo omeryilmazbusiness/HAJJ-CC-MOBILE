@@ -5,6 +5,7 @@ import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
 import '../widgets/gm_announcements_sheet.dart';
+import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
 import 'gm_command_tab.dart';
 import 'gm_issue_detail_page.dart';
@@ -64,8 +65,8 @@ class _GmShellPageState extends State<GmShellPage> {
 
   void _openTask(GmTask task) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => GmTaskDetailPage(
+      gmRoute<void>(
+        GmTaskDetailPage(
           taskId: task.id,
           controller: _controller,
           localeController: widget.localeController,
@@ -78,8 +79,8 @@ class _GmShellPageState extends State<GmShellPage> {
 
   void _openIssue(GmIssue issue) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => GmIssueDetailPage(
+      gmRoute<void>(
+        GmIssueDetailPage(
           issueId: issue.id,
           controller: _controller,
           localeController: widget.localeController,
@@ -91,8 +92,8 @@ class _GmShellPageState extends State<GmShellPage> {
 
   void _openMember(GmTeamMember member) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => GmTeamMemberPage(
+      gmRoute<void>(
+        GmTeamMemberPage(
           memberId: member.id,
           controller: _controller,
           localeController: widget.localeController,
@@ -128,7 +129,9 @@ class _GmShellPageState extends State<GmShellPage> {
                 bottom: false,
                 child: Stack(
                   children: [
-                    IndexedStack(
+                    GmTabTransition(
+                      index: _tabIndex,
+                      child: IndexedStack(
                       index: _tabIndex,
                       children: [
                         GmCommandTab(
@@ -172,6 +175,7 @@ class _GmShellPageState extends State<GmShellPage> {
                           onSignOut: _handleSignOut,
                         ),
                       ],
+                    ),
                     ),
                     // Floating Glassmorphic Bottom Navigation Pill
                     Positioned(

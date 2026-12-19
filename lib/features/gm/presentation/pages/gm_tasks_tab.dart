@@ -4,6 +4,7 @@ import '../../../../core/i18n/app_locale.dart';
 import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
+import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
 
 enum _TaskFilter { all, active, blocked, overdue, rtt }
@@ -83,7 +84,7 @@ class _GmTasksTabState extends State<GmTasksTab> {
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
-      children: [
+      children: gmStagger([
         GmTopBar(
           localeController: widget.localeController,
           unreadAnnouncements: widget.controller.unreadAnnouncementsCount,
@@ -270,7 +271,7 @@ class _GmTasksTabState extends State<GmTasksTab> {
               ),
             ),
           ),
-      ],
+      ]),
     );
   }
 }

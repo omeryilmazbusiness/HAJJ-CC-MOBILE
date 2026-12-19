@@ -4,6 +4,7 @@ import '../../../../core/i18n/app_locale.dart';
 import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
+import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
 import 'gm_evidence_capture_page.dart';
 
@@ -25,8 +26,8 @@ class GmTaskDetailPage extends StatelessWidget {
 
   Future<void> _completeWithPhoto(BuildContext context, GmTask task) async {
     final evidence = await Navigator.of(context).push<GmEvidence>(
-      MaterialPageRoute(
-        builder: (_) => GmEvidenceCapturePage(
+      gmRoute<GmEvidence>(
+        GmEvidenceCapturePage(
           locationLabel: '${task.campName} · ${task.areaName}',
           localeController: localeController,
           photoRequired: task.photoRequired,
@@ -307,10 +308,19 @@ class GmTaskDetailPage extends StatelessWidget {
                                         .withValues(alpha: 0.16),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: const Icon(
-                                    Icons.verified_rounded,
-                                    color: GmColors.emerald,
-                                  ),
+                                  child: ev.imageBytes != null
+                                      ? ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          child: Image.memory(
+                                            ev.imageBytes!,
+                                            fit: BoxFit.cover,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.verified_rounded,
+                                          color: GmColors.emerald,
+                                        ),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
