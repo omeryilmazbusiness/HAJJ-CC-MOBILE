@@ -1,4 +1,7 @@
+import 'dart:math' as math;
 import 'dart:ui';
+
+import 'package:flutter/services.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -723,7 +726,7 @@ class _FlagPainter extends CustomPainter {
 }
 
 /// Floating glassmorphic bottom navigation pill matching all 6 main screenshots.
-class GmFloatingNavBar extends StatelessWidget {
+class GmFloatingNavBar extends StatefulWidget {
   const GmFloatingNavBar({
     super.key,
     required this.currentIndex,
@@ -738,153 +741,393 @@ class GmFloatingNavBar extends StatelessWidget {
   final ValueChanged<int> onSelect;
 
   @override
+  State<GmFloatingNavBar> createState() => _GmFloatingNavBarState();
+}
+
+/// iOS "Liquid Glass" style tab bar: refractive translucent bar with a
+/// specular rim and a sliding glass lens that stretches while it travels,
+/// can be dragged across the tabs, and swells while pressed.
+class _GmFloatingNavBarState extends State<GmFloatingNavBar>
+    with SingleTickerProviderStateMixin {
+  static const _count = 5;
+  static const _pad = 5.0;
+
+  late final AnimationController _slide = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 620),
+  );
+  double _from = 0;
+  double _to = 0;
+  bool _pressed = false;
+  double? _dragPos; // visual position while dragging (in item units)
+
+  @override
+  void initState() {
+    super.initState();
+    _from = _to = widget.currentIndex.toDouble();
+    _slide.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(GmFloatingNavBar old) {
+    super.didUpdateWidget(old);
+    if (old.currentIndex != widget.currentIndex && _dragPos == null) {
+      _animateTo(widget.currentIndex.toDouble());
+    }
+  }
+
+  void _animateTo(double target) {
+    _from = _currentPos();
+    _to = target;
+    _slide.forward(from: 0);
+  }
+
+  double _currentPos() {
+    if (_dragPos != null) return _dragPos!;
+    final t = _spring.transform(_slide.value);
+    return _from + (_to - _from) * t;
+  }
+
+  // Soft overshoot, like a liquid settling.
+  static const Curve _spring = _LiquidCurve();
+
+  @override
+  void dispose() {
+    _slide.dispose();
+    super.dispose();
+  }
+
+  int _logical(int visual, bool rtl) => rtl ? _count - 1 - visual : visual;
+
+  void _select(int idx) {
+    if (idx != widget.currentIndex) {
+      HapticFeedback.selectionClick();
+      widget.onSelect(idx);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final s = widget.strings;
     final items = [
-      (Icons.track_changes_rounded, strings.navCommand, 0),
-      (Icons.check_box_outlined, strings.navTasks, 0),
-      (Icons.warning_amber_rounded, strings.navIssues, issuesBadgeCount),
-      (Icons.people_outline_rounded, strings.navTeam, 0),
-      (Icons.tune_rounded, strings.navSettings, 0),
+      (Icons.track_changes_rounded, s.navCommand, 0),
+      (Icons.check_box_outlined, s.navTasks, 0),
+      (Icons.warning_amber_rounded, s.navIssues, widget.issuesBadgeCount),
+      (Icons.people_outline_rounded, s.navTeam, 0),
+      (Icons.tune_rounded, s.navSettings, 0),
     ];
+    final rtl = Directionality.of(context) == TextDirection.rtl;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 22),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(33),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Container(
-            height: 66,
-            padding: const EdgeInsets.all(5),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0x26FFFFFF), Color(0x0DFFFFFF)],
-              ),
-              borderRadius: BorderRadius.circular(33),
-              border: Border.all(color: const Color(0x29FFFFFF), width: 1),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x8C000000),
-                  blurRadius: 40,
-                  offset: Offset(0, 18),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final innerW = box.maxWidth - _pad * 2;
+          final itemW = innerW / _count;
+
+          double visualOf(int logical) =>
+              (rtl ? _count - 1 - logical : logical).toDouble();
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (d) {
+              final x = (d.localPosition.dx - _pad) / itemW - 0.5;
+              setState(() {
+                _pressed = true;
+                _dragPos = x.clamp(0.0, _count - 1.0);
+              });
+            },
+            onHorizontalDragUpdate: (d) {
+              final x = ((d.localPosition.dx - _pad) / itemW - 0.5)
+                  .clamp(0.0, _count - 1.0);
+              setState(() => _dragPos = x);
+              _select(_logical(x.round(), rtl));
+            },
+            onHorizontalDragEnd: (_) {
+              final end = (_dragPos ?? 0).roundToDouble();
+              setState(() {
+                _pressed = false;
+                _from = _dragPos ?? end;
+                _to = end;
+                _dragPos = null;
+              });
+              _slide.forward(from: 0);
+            },
+            onHorizontalDragCancel: () => setState(() {
+              _pressed = false;
+              _dragPos = null;
+            }),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(34),
+              child: BackdropFilter(
+                filter: ImageFilter.compose(
+                  outer: const ColorFilter.matrix(<double>[
+                    1.25, -0.12, -0.02, 0, 0, //
+                    -0.05, 1.2, -0.05, 0, 0,
+                    -0.02, -0.12, 1.3, 0, 0,
+                    0, 0, 0, 1, 0,
+                  ]),
+                  inner: ImageFilter.blur(
+                    sigmaX: 22,
+                    sigmaY: 22,
+                    tileMode: TileMode.mirror,
+                  ),
                 ),
-              ],
-            ),
-            child: Row(
-              children: List.generate(items.length, (idx) {
-                final item = items[idx];
-                final active = idx == currentIndex;
-                final color =
-                    active ? GmColors.sky : const Color(0xFFA3B1C6);
-                return Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(left: idx == 0 ? 0 : 1, right: 1),
-                    child: GestureDetector(
-                      key: Key('gm_nav_$idx'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => onSelect(idx),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 320),
-                        curve: Curves.easeOutCubic,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(28),
-                          gradient: active
-                              ? const LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Color(0x3DFFFFFF),
-                                    Color(0x12FFFFFF),
-                                  ],
-                                )
-                              : null,
-                          border: active
-                              ? Border.all(
-                                  color: const Color(0x1AFFFFFF),
-                                  width: 1,
-                                )
-                              : null,
-                          boxShadow: active
-                              ? const [
-                                  BoxShadow(
-                                    color: Color(0x4D38BDF8),
-                                    blurRadius: 22,
-                                  ),
-                                ]
-                              : null,
+                child: CustomPaint(
+                  foregroundPainter: const _GlassRimPainter(radius: 34),
+                  child: Container(
+                    height: 68,
+                    padding: const EdgeInsets.all(_pad),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0x2EFFFFFF), Color(0x0AFFFFFF)],
+                      ),
+                      borderRadius: BorderRadius.circular(34),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x73000000),
+                          blurRadius: 36,
+                          offset: Offset(0, 16),
                         ),
-                        child: Stack(
-                          alignment: Alignment.center,
-                          clipBehavior: Clip.none,
-                          children: [
-                            Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                AnimatedScale(
-                                  scale: active ? 1.08 : 1.0,
-                                  duration: const Duration(milliseconds: 320),
-                                  curve: Curves.easeOutBack,
-                                  child: Icon(item.$1, size: 24, color: color),
-                                ),
-                                const SizedBox(height: 3),
-                                AnimatedDefaultTextStyle(
-                                  duration: const Duration(milliseconds: 250),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: color,
-                                  ),
-                                  child: Text(
-                                    item.$2,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (item.$3 > 0)
-                              Positioned(
-                                top: 4,
-                                left: null,
-                                right: 14,
-                                child: Container(
-                                  constraints: const BoxConstraints(
-                                    minWidth: 18,
-                                    minHeight: 18,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                  ),
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: GmColors.coral,
-                                    borderRadius: BorderRadius.circular(9),
-                                  ),
-                                  child: Text(
-                                    '${item.$3}',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF080C14),
+                      ],
+                    ),
+                    child: Stack(
+                      children: [
+                        // Sliding glass lens.
+                        Positioned.fill(
+                          child: AnimatedBuilder(
+                            animation: _slide,
+                            builder: (context, _) {
+                              final pos = _currentPos();
+                              final p = _slide.value.clamp(0.0, 1.0);
+                              final stretch = _dragPos != null
+                                  ? 1.12
+                                  : 1 + 0.26 * math.sin(math.pi * p);
+                              final w = itemW * stretch;
+                              final left = pos * itemW - (w - itemW) / 2;
+                              return Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Positioned(
+                                    left: left,
+                                    top: 0,
+                                    bottom: 0,
+                                    width: w,
+                                    child: AnimatedScale(
+                                      scale: _pressed ? 1.1 : 1.0,
+                                      duration:
+                                          const Duration(milliseconds: 260),
+                                      curve: Curves.easeOutBack,
+                                      child: const _GlassLens(),
                                     ),
                                   ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                        Row(
+                          children: List.generate(_count, (v) {
+                            final idx = _logical(v, rtl);
+                            final item = items[idx];
+                            final active = idx == widget.currentIndex;
+                            return Expanded(
+                              child: GestureDetector(
+                                key: Key('gm_nav_$idx'),
+                                behavior: HitTestBehavior.opaque,
+                                onTapDown: (_) =>
+                                    setState(() => _pressed = true),
+                                onTapCancel: () =>
+                                    setState(() => _pressed = false),
+                                onTap: () {
+                                  setState(() => _pressed = false);
+                                  _select(idx);
+                                },
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        AnimatedScale(
+                                          scale: active ? 1.12 : 1.0,
+                                          duration: const Duration(
+                                              milliseconds: 420),
+                                          curve: Curves.easeOutBack,
+                                          child: Icon(
+                                            item.$1,
+                                            size: 24,
+                                            color: active
+                                                ? GmColors.sky
+                                                : const Color(0xFFB4C0D3),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        AnimatedDefaultTextStyle(
+                                          duration:
+                                              const Duration(milliseconds: 300),
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: active
+                                                ? FontWeight.w700
+                                                : FontWeight.w600,
+                                            color: active
+                                                ? GmColors.sky
+                                                : const Color(0xFFB4C0D3),
+                                          ),
+                                          child: Text(
+                                            item.$2,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (item.$3 > 0)
+                                      PositionedDirectional(
+                                        top: 5,
+                                        end: 12,
+                                        child: AnimatedScale(
+                                          scale: 1,
+                                          duration: const Duration(
+                                              milliseconds: 300),
+                                          child: Container(
+                                            constraints: const BoxConstraints(
+                                              minWidth: 18,
+                                              minHeight: 18,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4),
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              color: GmColors.coral,
+                                              borderRadius:
+                                                  BorderRadius.circular(9),
+                                              boxShadow: const [
+                                                BoxShadow(
+                                                  color: Color(0x80FB7185),
+                                                  blurRadius: 8,
+                                                ),
+                                              ],
+                                            ),
+                                            child: Text(
+                                              '${item.$3}',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: Color(0xFF080C14),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
-                          ],
+                            );
+                          }),
                         ),
-                      ),
+                      ],
                     ),
                   ),
-                );
-              }),
+                ),
+              ),
             ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Ease-out with a gentle overshoot, like liquid settling into place.
+class _LiquidCurve extends Curve {
+  const _LiquidCurve();
+  @override
+  double transformInternal(double t) {
+    // Critically-underdamped spring approximation.
+    const decay = 5.0;
+    const freq = 1.8 * math.pi;
+    return 1 - math.exp(-decay * t) * math.cos(freq * t);
+  }
+}
+
+/// The moving glass "lens" under the active tab.
+class _GlassLens extends StatelessWidget {
+  const _GlassLens();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      foregroundPainter: const _GlassRimPainter(radius: 29, strong: true),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(29),
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x40FFFFFF), Color(0x14FFFFFF)],
           ),
+          boxShadow: const [
+            BoxShadow(color: Color(0x3338BDF8), blurRadius: 22),
+            BoxShadow(
+              color: Color(0x33000000),
+              blurRadius: 10,
+              offset: Offset(0, 4),
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+/// Gradient specular rim: bright on the top-left, faint opposite, bright
+/// again at the bottom-right — the edge light of iOS Liquid Glass.
+class _GlassRimPainter extends CustomPainter {
+  const _GlassRimPainter({required this.radius, this.strong = false});
+  final double radius;
+  final bool strong;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(0.5);
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final a = strong ? 0xB0 : 0x8C;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strong ? 1.2 : 1.1
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.fromARGB(a, 255, 255, 255),
+          const Color(0x10FFFFFF),
+          const Color(0x10FFFFFF),
+          Color.fromARGB((a * 0.55).round(), 255, 255, 255),
+        ],
+        stops: const [0, 0.38, 0.62, 1],
+      ).createShader(rect);
+    canvas.drawRRect(rrect, paint);
+    // Soft inner top highlight.
+    final hi = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.center,
+        colors: [Color(0x38FFFFFF), Color(0x00FFFFFF)],
+      ).createShader(rect);
+    canvas.drawRRect(rrect.deflate(1.4), hi);
+  }
+
+  @override
+  bool shouldRepaint(_GlassRimPainter old) =>
+      old.radius != radius || old.strong != strong;
 }
 
 /// Small brand row used above screen headers (`● HAJJ 360`).

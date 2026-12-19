@@ -5,15 +5,33 @@ import 'package:material_ui/material_ui.dart';
 /// Page route with a soft fade + rise + slight scale.
 Route<T> gmRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
-    transitionDuration: const Duration(milliseconds: 420),
-    reverseTransitionDuration: const Duration(milliseconds: 320),
+    transitionDuration: const Duration(milliseconds: 520),
+    reverseTransitionDuration: const Duration(milliseconds: 380),
     pageBuilder: (context, animation, secondaryAnimation) => page,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(
         parent: animation,
-        curve: Curves.easeOutCubic,
+        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
         reverseCurve: Curves.easeInCubic,
       );
+      final under = CurvedAnimation(
+        parent: secondaryAnimation,
+        curve: Curves.easeOutCubic,
+      );
+      return FadeTransition(
+        opacity: Tween<double>(begin: 1, end: 0.55).animate(under),
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 1, end: 0.97).animate(under),
+          child: _gmIncoming(curved, child),
+        ),
+      );
+    },
+  );
+}
+
+Widget _gmIncoming(Animation<double> curved, Widget child) {
+  return Builder(
+    builder: (_) {
       return FadeTransition(
         opacity: curved,
         child: SlideTransition(
@@ -102,57 +120,102 @@ List<Widget> gmStagger(List<Widget> children) {
   ];
 }
 
-/// Replays a short fade/slide whenever [index] changes (keeps tab state alive).
-class GmTabTransition extends StatefulWidget {
-  const GmTabTransition({super.key, required this.index, required this.child});
+/// Cross-fades between tabs with a soft directional glide, keeping every
+/// tab alive (state preserved). The incoming tab drifts in from the side it
+/// sits on, the outgoing one eases away in the opposite direction.
+class GmTabSwitcher extends StatefulWidget {
+  const GmTabSwitcher({super.key, required this.index, required this.children});
 
   final int index;
-  final Widget child;
+  final List<Widget> children;
 
   @override
-  State<GmTabTransition> createState() => _GmTabTransitionState();
+  State<GmTabSwitcher> createState() => _GmTabSwitcherState();
 }
 
-class _GmTabTransitionState extends State<GmTabTransition>
+class _GmTabSwitcherState extends State<GmTabSwitcher>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
+  static const _ease = Cubic(0.22, 1.0, 0.36, 1.0); // easeOutQuint-like
+
+  late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 380),
+    duration: const Duration(milliseconds: 520),
     value: 1,
   );
-  late final Animation<double> _curve = CurvedAnimation(
-    parent: _controller,
-    curve: Curves.easeOutCubic,
-  );
+  int _prev = 0;
+  int _dir = 1;
 
   @override
-  void didUpdateWidget(GmTabTransition oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.index != widget.index) {
-      _controller.forward(from: 0);
+  void initState() {
+    super.initState();
+    _prev = widget.index;
+  }
+
+  @override
+  void didUpdateWidget(GmTabSwitcher old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index) {
+      _prev = old.index;
+      _dir = widget.index > old.index ? 1 : -1;
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      if (rtl) _dir = -_dir;
+      _c.forward(from: 0);
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: _curve,
-      builder: (context, child) {
-        return Opacity(
-          opacity: 0.35 + 0.65 * _curve.value,
-          child: Transform.translate(
-            offset: Offset(0, (1 - _curve.value) * 14),
-            child: child,
-          ),
+      animation: _c,
+      builder: (context, _) {
+        final t = _ease.transform(_c.value);
+        final animating = _c.value < 1;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            for (var i = 0; i < widget.children.length; i++)
+              _slot(i, t, animating),
+          ],
         );
       },
-      child: widget.child,
+    );
+  }
+
+  Widget _slot(int i, double t, bool animating) {
+    final isCur = i == widget.index;
+    final isPrev = animating && i == _prev && !isCur;
+    if (!isCur && !isPrev) {
+      return Offstage(
+        child: TickerMode(enabled: false, child: widget.children[i]),
+      );
+    }
+    double opacity;
+    double dx;
+    double scale;
+    if (isCur) {
+      opacity = Curves.easeOut.transform((t * 1.15).clamp(0.0, 1.0));
+      dx = (1 - t) * 34 * _dir;
+      scale = 0.985 + 0.015 * t;
+    } else {
+      opacity = (1 - Curves.easeIn.transform((t * 1.6).clamp(0.0, 1.0)));
+      dx = -t * 26 * _dir;
+      scale = 1 - 0.012 * t;
+    }
+    return IgnorePointer(
+      ignoring: !isCur,
+      child: Opacity(
+        opacity: opacity.clamp(0.0, 1.0),
+        child: Transform.translate(
+          offset: Offset(dx, 0),
+          child: Transform.scale(scale: scale, child: widget.children[i]),
+        ),
+      ),
     );
   }
 }

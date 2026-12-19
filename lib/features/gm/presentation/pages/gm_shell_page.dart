@@ -129,9 +129,7 @@ class _GmShellPageState extends State<GmShellPage> {
                 bottom: false,
                 child: Stack(
                   children: [
-                    GmTabTransition(
-                      index: _tabIndex,
-                      child: IndexedStack(
+                    GmTabSwitcher(
                       index: _tabIndex,
                       children: [
                         GmCommandTab(
@@ -175,7 +173,6 @@ class _GmShellPageState extends State<GmShellPage> {
                           onSignOut: _handleSignOut,
                         ),
                       ],
-                    ),
                     ),
                     // Floating Glassmorphic Bottom Navigation Pill
                     Positioned(
