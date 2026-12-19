@@ -287,7 +287,7 @@ class _GmCommandTabState extends State<GmCommandTab> {
                     GmCompletionRing(
                       percent: GmMockData.overallCompletion,
                       completedLabel: s.completedLabel,
-                      size: 92,
+                      size: 90,
                     ),
                   ],
                 ),

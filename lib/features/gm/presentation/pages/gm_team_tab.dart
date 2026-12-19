@@ -87,7 +87,7 @@ class _GmTeamTabState extends State<GmTeamTab> {
                   Text(
                     s.teamSubtitle(widget.controller.team.length),
                     style: const TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 12,
                       color: GmColors.textMuted,
                     ),
                   ),
@@ -142,24 +142,12 @@ class _GmTeamTabState extends State<GmTeamTab> {
                       const Text(
                         GmMockData.gpmName,
                         style: TextStyle(
-                          fontSize: 16.5,
+                          fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: GmColors.textPrimary,
                         ),
                       ),
                     ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => _mockCall(
-                    context,
-                    GmMockData.gpmName,
-                    GmMockData.gpmPhone,
-                  ),
-                  icon: const Icon(
-                    Icons.phone_outlined,
-                    color: GmColors.sky,
-                    size: 21,
                   ),
                 ),
               ],
@@ -255,8 +243,8 @@ class _GmTeamTabState extends State<GmTeamTab> {
                             Text(
                               m.name,
                               style: const TextStyle(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
                                 color: GmColors.textPrimary,
                               ),
                             ),

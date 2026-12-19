@@ -219,7 +219,7 @@ class GmSettingsTab extends StatelessWidget {
           },
           borderRadius: BorderRadius.circular(12),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
+            padding: const EdgeInsets.symmetric(vertical: 18),
             child: Row(
               children: [
                 const Icon(
@@ -255,7 +255,7 @@ class GmSettingsTab extends StatelessWidget {
           onTap: onSignOut,
           borderRadius: BorderRadius.circular(12),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
+            padding: const EdgeInsets.symmetric(vertical: 18),
             child: Row(
               children: [
                 const Icon(
@@ -317,7 +317,7 @@ class _LanguageRow extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 15),
+        padding: const EdgeInsets.symmetric(vertical: 18),
         child: Row(
           children: [
             const Icon(

@@ -166,7 +166,7 @@ class _HudGridPainter extends CustomPainter {
     final rect = Offset.zero & size;
     canvas.saveLayer(rect, Paint());
     final paint = Paint()
-      ..color = const Color(0x0AFFFFFF)
+      ..color = const Color(0x06FFFFFF)
       ..strokeWidth = 1;
     for (double x = 0; x <= size.width; x += step) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);

@@ -328,9 +328,6 @@ class _IssueCard extends StatelessWidget {
     return GmGlassCard(
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
-      borderColor: issue.severity == GmIssueSeverity.critical && !issue.isResolved
-          ? GmColors.coral.withValues(alpha: 0.30)
-          : GmColors.cardBorder,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -349,7 +346,7 @@ class _IssueCard extends StatelessWidget {
                 Text(
                   strings.isAr ? issue.titleAr : issue.title,
                   style: const TextStyle(
-                    fontSize: 16.5,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w700,
                     color: GmColors.textPrimary,
                     height: 1.25,

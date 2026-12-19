@@ -297,9 +297,7 @@ class _TaskCard extends StatelessWidget {
     return GmGlassCard(
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(16, 15, 14, 15),
-      borderColor: isOverdue
-          ? GmColors.coral.withValues(alpha: 0.35)
-          : GmColors.cardBorder,
+      
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -321,7 +319,7 @@ class _TaskCard extends StatelessWidget {
                     Text(
                       strings.programName(task.program).toUpperCase(),
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 10.5,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.8,
                         color: programColor,
@@ -331,7 +329,7 @@ class _TaskCard extends StatelessWidget {
                       Text(
                         strings.overdueTaskBadge,
                         style: const TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.7,
                           color: GmColors.coral,
@@ -361,7 +359,7 @@ class _TaskCard extends StatelessWidget {
                 Text(
                   strings.isAr ? task.titleAr : task.title,
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: GmColors.textPrimary,
                     height: 1.25,
