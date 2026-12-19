@@ -209,19 +209,19 @@ class _GmEvidenceCapturePageState extends State<GmEvidenceCapturePage> {
         height: double.infinity,
       );
     } else if (cam != null && cam.value.isInitialized) {
-      layer = LayoutBuilder(
+      final ratio = cam.value.aspectRatio;
+      layer = SizedBox.expand(
         key: const ValueKey('live'),
-        builder: (context, c) {
-          final boxAspect = c.maxWidth / c.maxHeight;
-          var scale = 1 / (cam.value.aspectRatio * boxAspect);
-          if (scale < 1) scale = 1 / scale;
-          return ClipRect(
-            child: Transform.scale(
-              scale: scale,
-              child: Center(child: CameraPreview(cam)),
+        child: ClipRect(
+          child: FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox(
+              width: 1000 * ratio,
+              height: 1000,
+              child: CameraPreview(cam),
             ),
-          );
-        },
+          ),
+        ),
       );
     } else {
       layer = Stack(
