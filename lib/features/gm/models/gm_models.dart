@@ -407,3 +407,104 @@ class GmNotificationPrefs {
     );
   }
 }
+
+/// Which hierarchy level the signed-in field leader holds. The same mobile
+/// shell serves both; screens adapt their scope (sector vs. one region).
+enum GmViewerRole { sectorGm, regionSupervisor }
+
+/// The signed-in leader's own profile and scope, as shown on the Command,
+/// Team and Settings screens.
+class GmViewerProfile {
+  const GmViewerProfile({
+    required this.role,
+    required this.name,
+    required this.nameAr,
+    required this.initials,
+    required this.photo,
+    required this.stars,
+    required this.roleShort,
+    required this.roleShortAr,
+    required this.roleFull,
+    required this.roleFullAr,
+    required this.scopeLabel,
+    required this.scopeLabelAr,
+    required this.issuesScopeLabel,
+    required this.issuesScopeLabelAr,
+    required this.reportsToRole,
+    required this.reportsToName,
+    required this.reportsToPhone,
+    required this.reportsToInitials,
+    required this.reportsToPhoto,
+    required this.aboutDescription,
+    required this.aboutDescriptionAr,
+    this.singleRegion,
+  });
+
+  final GmViewerRole role;
+  final String name;
+  final String nameAr;
+  final String initials;
+  final String? photo;
+  final int stars;
+  final String roleShort;
+  final String roleShortAr;
+  final String roleFull;
+  final String roleFullAr;
+
+  /// e.g. "Arafat sector" / "Iraq region".
+  final String scopeLabel;
+  final String scopeLabelAr;
+
+  /// e.g. "In my scope" / "In my region".
+  final String issuesScopeLabel;
+  final String issuesScopeLabelAr;
+
+  /// The direct superior's role, which is also where issues escalate to.
+  final String reportsToRole;
+  final String reportsToName;
+  final String reportsToPhone;
+  final String reportsToInitials;
+  final String? reportsToPhoto;
+  final String aboutDescription;
+  final String aboutDescriptionAr;
+
+  /// Set when the viewer's scope is one region (Region Supervisor): issues
+  /// are then filtered by camp instead of by region.
+  final GmRegion? singleRegion;
+
+  bool get isSupervisor => role == GmViewerRole.regionSupervisor;
+  String get starsLabel => '★' * stars;
+}
+
+/// A complete mock data set for one viewer: profile, KPIs and the initial
+/// tasks, issues, team and announcements.
+class GmScenario {
+  const GmScenario({
+    required this.viewer,
+    required this.totalOpenTasks,
+    required this.overallCompletion,
+    required this.regionCompletions,
+    required this.campCompletions,
+    required this.rangeProgramStats,
+    required this.tasks,
+    required this.issues,
+    required this.team,
+    required this.announcements,
+  });
+
+  final GmViewerProfile viewer;
+  final int totalOpenTasks;
+  final int overallCompletion;
+  final List<GmRegionCompletion> regionCompletions;
+
+  /// Camp number and completion percent, per region.
+  final Map<GmRegion, List<(int, int)>> campCompletions;
+  final Map<String, Map<GmProgram, int>> rangeProgramStats;
+  final List<GmTask> Function() tasks;
+  final List<GmIssue> Function() issues;
+  final List<GmTeamMember> Function() team;
+  final List<GmAnnouncement> Function() announcements;
+
+  int get totalCamps =>
+      regionCompletions.fold(0, (sum, r) => sum + r.campCount);
+}

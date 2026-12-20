@@ -31,6 +31,52 @@ class GmMockData {
     ),
   ];
 
+  static const Map<GmRegion, List<(int, int)>> campCompletions = {
+    GmRegion.egypt: [(1, 91), (2, 84), (4, 78), (6, 88), (7, 72)],
+    GmRegion.iraq: [(3, 69), (5, 77), (8, 90), (9, 82)],
+    GmRegion.turkiye: [(10, 93), (11, 86), (12, 74), (13, 81), (14, 89)],
+  };
+
+  static const GmViewerProfile viewer = GmViewerProfile(
+    role: GmViewerRole.sectorGm,
+    name: gmName,
+    nameAr: 'فيصل الحربي',
+    initials: 'FH',
+    photo: 'assets/images/avatars/891bb.jpg',
+    stars: 3,
+    roleShort: 'GM · Arafat',
+    roleShortAr: 'مدير قطاع · عرفات',
+    roleFull: 'General Manager · Arafat',
+    roleFullAr: 'المدير العام · عرفات',
+    scopeLabel: 'Arafat sector',
+    scopeLabelAr: 'قطاع عرفات',
+    issuesScopeLabel: 'In my scope',
+    issuesScopeLabelAr: 'ضمن نطاقي',
+    reportsToRole: 'GPM',
+    reportsToName: gpmName,
+    reportsToPhone: gpmPhone,
+    reportsToInitials: 'AQ',
+    reportsToPhoto: 'assets/images/avatars/f4bb5.jpg',
+    aboutDescription:
+        'Sector GM (Arafat) Mobile Operations Console — Mock Data Mode.',
+    aboutDescriptionAr:
+        'وحدة عمليات مدير القطاع (عرفات) للجوال — وضع البيانات التجريبية.',
+  );
+
+  /// The Sector GM (Arafat) mock data set.
+  static const GmScenario scenario = GmScenario(
+    viewer: viewer,
+    totalOpenTasks: totalSectorOpenTasks,
+    overallCompletion: overallCompletion,
+    regionCompletions: regionCompletions,
+    campCompletions: campCompletions,
+    rangeProgramStats: rangeProgramStats,
+    tasks: initialTasks,
+    issues: initialIssues,
+    team: initialTeam,
+    announcements: initialAnnouncements,
+  );
+
   static const Map<String, Map<GmProgram, int>> rangeProgramStats = {
     'all_time': {
       GmProgram.imtithal: 91,

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/i18n/app_locale.dart';
+import '../../data/gm_mock_data.dart';
 import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
@@ -16,17 +17,23 @@ import 'gm_tasks_tab.dart';
 import 'gm_team_member_page.dart';
 import 'gm_team_tab.dart';
 
-/// Root 5-tab mobile shell for Sector GM (Arafat) running on mock data.
+/// Root 5-tab mobile shell for a field leader running on mock data: the
+/// Sector GM (Arafat) by default, or another viewer via [scenario] (e.g. the
+/// Region Supervisor).
 class GmShellPage extends StatefulWidget {
   const GmShellPage({
     super.key,
     required this.localeController,
     this.gmController,
+    this.scenario = GmMockData.scenario,
     this.onSignOut,
   });
 
   final LocaleController localeController;
   final GmController? gmController;
+
+  /// Mock data set used when no [gmController] is injected.
+  final GmScenario scenario;
   final VoidCallback? onSignOut;
 
   @override
@@ -44,7 +51,7 @@ class _GmShellPageState extends State<GmShellPage> {
   void initState() {
     super.initState();
     _ownsController = widget.gmController == null;
-    _controller = widget.gmController ?? GmController();
+    _controller = widget.gmController ?? GmController(scenario: widget.scenario);
   }
 
   @override

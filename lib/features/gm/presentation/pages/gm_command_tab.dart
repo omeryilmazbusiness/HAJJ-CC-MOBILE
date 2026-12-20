@@ -3,23 +3,12 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/i18n/app_locale.dart';
-import '../../data/gm_mock_data.dart';
 import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
 import '../widgets/gm_charts.dart';
 import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
-
-const List<(int, int)> _egyptCamps = [(1, 91), (2, 84), (4, 78), (6, 88), (7, 72)];
-const List<(int, int)> _iraqCamps = [(3, 69), (5, 77), (8, 90), (9, 82)];
-const List<(int, int)> _turkiyeCamps = [
-  (10, 93),
-  (11, 86),
-  (12, 74),
-  (13, 81),
-  (14, 89),
-];
 
 Color _pctColor(int p) => p >= 85
     ? GmColors.emerald
@@ -52,16 +41,16 @@ class _GmCommandTabState extends State<GmCommandTab> {
   final Set<GmRegion> _openRegions = {};
   String _openAttention = '';
 
-  List<(int, int)> _campsOf(GmRegion r) {
-    switch (r) {
-      case GmRegion.egypt:
-        return _egyptCamps;
-      case GmRegion.iraq:
-        return _iraqCamps;
-      case GmRegion.turkiye:
-        return _turkiyeCamps;
-    }
+  @override
+  void initState() {
+    super.initState();
+    // A Region Supervisor has a single region: show its camps right away.
+    final single = widget.controller.viewer.singleRegion;
+    if (single != null) _openRegions.add(single);
   }
+
+  List<(int, int)> _campsOf(GmRegion r) =>
+      widget.controller.scenario.campCompletions[r] ?? const [];
 
   @override
   Widget build(BuildContext context) {
@@ -139,13 +128,13 @@ class _GmCommandTabState extends State<GmCommandTab> {
               ),
             ),
             Text(
-              s.campsCount(14),
+              s.campsCount(controller.scenario.totalCamps),
               style: const TextStyle(fontSize: 12, color: Color(0xFFA3B1C6)),
             ),
           ],
         ),
         const SizedBox(height: 10),
-        for (final item in GmMockData.regionCompletions)
+        for (final item in controller.scenario.regionCompletions)
           _regionRow(s, item),
         const SizedBox(height: 22),
         Text(
@@ -202,16 +191,17 @@ class _GmCommandTabState extends State<GmCommandTab> {
   }
 
   Widget _header(GmStrings s) {
+    final viewer = widget.controller.viewer;
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
       child: Row(
         children: [
-          const GmAvatar(
-            initials: 'FH',
+          GmAvatar(
+            initials: viewer.initials,
             accent: GmColors.sky,
             size: 46,
             showGlowRing: true,
-            photo: 'assets/images/avatars/891bb.jpg',
+            photo: viewer.photo,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -219,7 +209,7 @@ class _GmCommandTabState extends State<GmCommandTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  s.isAr ? 'فيصل الحربي' : GmMockData.gmName,
+                  s.isAr ? viewer.nameAr : viewer.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -232,9 +222,9 @@ class _GmCommandTabState extends State<GmCommandTab> {
                 ),
                 Row(
                   children: [
-                    const Text(
-                      '★★★',
-                      style: TextStyle(
+                    Text(
+                      viewer.starsLabel,
+                      style: const TextStyle(
                         fontSize: 11,
                         color: GmColors.amber,
                         letterSpacing: 1,
@@ -243,7 +233,7 @@ class _GmCommandTabState extends State<GmCommandTab> {
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
-                        s.gmRoleShort,
+                        s.isAr ? viewer.roleShortAr : viewer.roleShort,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 12,
@@ -285,7 +275,7 @@ class _GmCommandTabState extends State<GmCommandTab> {
                   children: [
                     const GmSpinningArc(size: 104),
                     GmCompletionRing(
-                      percent: GmMockData.overallCompletion,
+                      percent: widget.controller.scenario.overallCompletion,
                       completedLabel: s.completedLabel,
                       size: 90,
                     ),
@@ -586,6 +576,8 @@ class _GmCommandTabState extends State<GmCommandTab> {
                               ),
                             ),
                           ),
+                        // A Region Supervisor's only region needs no jump.
+                        if (!widget.controller.viewer.isSupervisor)
                         Padding(
                           padding: const EdgeInsetsDirectional.only(start: 58),
                           child: Align(

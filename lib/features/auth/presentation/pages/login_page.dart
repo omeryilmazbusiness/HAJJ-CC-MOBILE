@@ -572,6 +572,16 @@ class _LoginPageState extends State<LoginPage> {
         ),
         const SizedBox(height: 26),
 
+        // Offline preview: sign straight in as one of the demo accounts.
+        if (widget.authController case final MockGmAuthController mock) ...[
+          _DemoAccounts(
+            isAr: widget.localeController.locale == AppLocale.ar,
+            enabled: !_submitting,
+            onPick: mock.loginAs,
+          ),
+          const SizedBox(height: 22),
+        ],
+
         // Help text
         Text(
           t.helpText,
@@ -583,6 +593,106 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _DemoAccounts extends StatelessWidget {
+  const _DemoAccounts({
+    required this.isAr,
+    required this.enabled,
+    required this.onPick,
+  });
+
+  final bool isAr;
+  final bool enabled;
+  final ValueChanged<MockDemoRole> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          isAr ? 'حسابات العرض التجريبي' : 'DEMO ACCOUNTS',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.2,
+            color: AppColors.textDim,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _DemoAccountButton(
+                key: const Key('login_demo_gm'),
+                title: isAr ? 'مدير القطاع' : 'Sector GM',
+                subtitle: isAr ? 'فيصل الحربي · عرفات' : 'Faisal Al-Harbi',
+                onTap: enabled ? () => onPick(MockDemoRole.sectorGm) : null,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _DemoAccountButton(
+                key: const Key('login_demo_supervisor'),
+                title: isAr ? 'مشرف المنطقة' : 'Region Supervisor',
+                subtitle: isAr ? 'عمر خليفة · العراق' : 'Omar Khalifa',
+                onTap: enabled
+                    ? () => onPick(MockDemoRole.regionSupervisor)
+                    : null,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _DemoAccountButton extends StatelessWidget {
+  const _DemoAccountButton({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      style: TextButton.styleFrom(
+        backgroundColor: AppColors.surfaceInputFill,
+        foregroundColor: const Color(0xFFE2E8F0),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+      ),
+      onPressed: onTap,
+      child: Column(
+        children: [
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11.5, color: AppColors.textDim),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/i18n/app_locale.dart';
-import '../../data/gm_mock_data.dart';
 import '../../i18n/gm_strings.dart';
 import '../../state/gm_controller.dart';
 import '../widgets/gm_scaffold_bg.dart';
@@ -25,6 +24,7 @@ class GmSettingsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = GmStrings.of(localeController.locale);
+    final viewer = controller.viewer;
     final prefs = controller.notificationPrefs;
 
     return ListView(
@@ -78,12 +78,12 @@ class GmSettingsTab extends StatelessWidget {
         // Profile header
         Row(
           children: [
-            const GmAvatar(
-              initials: 'FH',
+            GmAvatar(
+              initials: viewer.initials,
               accent: GmColors.sky,
               size: 72,
               showGlowRing: true,
-              photo: 'assets/images/avatars/891bb.jpg',
+              photo: viewer.photo,
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -91,7 +91,7 @@ class GmSettingsTab extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    s.isAr ? 'فيصل الحربي' : GmMockData.gmName,
+                    s.isAr ? viewer.nameAr : viewer.name,
                     style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w600,
@@ -102,9 +102,9 @@ class GmSettingsTab extends StatelessWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Text(
-                        '★★★',
-                        style: TextStyle(
+                      Text(
+                        viewer.starsLabel,
+                        style: const TextStyle(
                           fontSize: 12,
                           color: GmColors.amber,
                           letterSpacing: 1.4,
@@ -113,7 +113,7 @@ class GmSettingsTab extends StatelessWidget {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          s.gmRoleFull,
+                          s.isAr ? viewer.roleFullAr : viewer.roleFull,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 13,
@@ -205,7 +205,9 @@ class GmSettingsTab extends StatelessWidget {
                   style: TextStyle(color: GmColors.textPrimary),
                 ),
                 content: Text(
-                  s.aboutDescription,
+                  s.isAr
+                      ? viewer.aboutDescriptionAr
+                      : viewer.aboutDescription,
                   style: const TextStyle(color: GmColors.textSecondary),
                 ),
                 actions: [

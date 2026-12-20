@@ -21,7 +21,10 @@ class GmIssueDetailPage extends StatelessWidget {
   final VoidCallback onOpenAnnouncements;
 
   void _mockCall(BuildContext context, String name, String phone) {
-    final s = GmStrings.of(localeController.locale);
+    final s = GmStrings.of(
+      localeController.locale,
+      upline: controller.viewer.reportsToRole,
+    );
     showGmToast(context, s.callingToast(name, phone));
   }
 
@@ -45,7 +48,10 @@ class GmIssueDetailPage extends StatelessWidget {
       builder: (context, _) {
         final issue = controller.issueById(issueId);
         if (issue == null) return const Scaffold(body: SizedBox.shrink());
-        final s = GmStrings.of(localeController.locale);
+        final s = GmStrings.of(
+          localeController.locale,
+          upline: controller.viewer.reportsToRole,
+        );
         final severityColor = issue.isResolved
             ? GmColors.emerald
             : issue.isEscalated
@@ -428,7 +434,10 @@ class _EscalateIssueSheetState extends State<_EscalateIssueSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final s = GmStrings.of(widget.localeController.locale);
+    final s = GmStrings.of(
+      widget.localeController.locale,
+      upline: widget.controller.viewer.reportsToRole,
+    );
     return Directionality(
       textDirection: widget.localeController.textDirection,
       child: Padding(

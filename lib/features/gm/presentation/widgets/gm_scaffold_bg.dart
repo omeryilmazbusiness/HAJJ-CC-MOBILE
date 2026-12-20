@@ -609,6 +609,7 @@ String? gmPhotoFor(String name) {
     'Ahmed Salem': 2,
     'Zaid Hamdan': 0,
     'Hamza Qureshi': 1,
+    'Nawaf Al-Shehri': 3,
     'Faisal Al-Harbi': 0,
     'Abdullah Al-Qahtani': 1,
   };

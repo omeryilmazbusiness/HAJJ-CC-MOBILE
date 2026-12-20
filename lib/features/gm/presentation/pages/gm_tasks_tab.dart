@@ -109,7 +109,12 @@ class _GmTasksTabState extends State<GmTasksTab> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    s.tasksSubtitle(widget.controller.totalOpenTasksCount),
+                    s.tasksSubtitle(
+                      s.isAr
+                          ? widget.controller.viewer.scopeLabelAr
+                          : widget.controller.viewer.scopeLabel,
+                      widget.controller.totalOpenTasksCount,
+                    ),
                     style: const TextStyle(
                       fontSize: 13.5,
                       color: GmColors.textMuted,

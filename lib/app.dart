@@ -10,6 +10,7 @@ import 'features/auth/presentation/pages/login_page.dart';
 import 'features/auth/presentation/pages/password_change_page.dart';
 import 'features/auth/state/auth_controller.dart';
 import 'features/gm/presentation/pages/gm_shell_page.dart';
+import 'features/supervisor/presentation/supervisor_shell_page.dart';
 
 class HajjMobileApp extends StatefulWidget {
   const HajjMobileApp({
@@ -17,14 +18,21 @@ class HajjMobileApp extends StatefulWidget {
     this.authController,
     this.localeController,
     this.useMockGm,
+    this.initialMockRole,
   });
 
   final AuthController? authController;
   final LocaleController? localeController;
 
   /// When true (default when no [authController] is injected), launches the
-  /// offline mock Sector GM (Arafat) interface without connecting to backend APIs.
+  /// offline mock field-leader interface without connecting to backend APIs.
+  /// It opens as the Sector GM (Arafat), or as the Region Supervisor (Iraq)
+  /// when the web URL carries `?role=supervisor`; the login screen offers both.
   final bool? useMockGm;
+
+  /// Demo account to open with in mock mode; defaults to the `role` URL
+  /// query parameter (web), else the Sector GM.
+  final MockDemoRole? initialMockRole;
 
   @override
   State<HajjMobileApp> createState() => _HajjMobileAppState();
@@ -52,7 +60,10 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
         config: config,
         tokenStore: MemoryTokenStore(),
       );
-      _authController = MockGmAuthController(apiClient: _ownedApiClient!);
+      _authController = MockGmAuthController(
+        apiClient: _ownedApiClient!,
+        initialRole: widget.initialMockRole ?? _roleFromUrl(),
+      );
     } else if (widget.authController != null) {
       _authController = widget.authController!;
       _authController!.initialize();
@@ -65,6 +76,13 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
       _authController = AuthController(apiClient: _ownedApiClient!);
       _authController!.initialize();
     }
+  }
+
+  static MockDemoRole _roleFromUrl() {
+    final role = Uri.base.queryParameters['role']?.toLowerCase() ?? '';
+    return role.startsWith('sup')
+        ? MockDemoRole.regionSupervisor
+        : MockDemoRole.sectorGm;
   }
 
   @override
@@ -102,7 +120,16 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
     final auth = _authController!;
     if (_useMockGm) {
       if (auth.phase == AuthPhase.authenticated) {
+        final mockAuth = auth as MockGmAuthController;
+        if (mockAuth.demoRole == MockDemoRole.regionSupervisor) {
+          return SupervisorShellPage(
+            key: const ValueKey('mock-supervisor'),
+            localeController: _localeController,
+            onSignOut: auth.logout,
+          );
+        }
         return GmShellPage(
+          key: const ValueKey('mock-gm'),
           localeController: _localeController,
           onSignOut: auth.logout,
         );
