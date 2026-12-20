@@ -179,7 +179,14 @@ void main() {
       expect(fieldLeaderRoleOf(_user('Field Test Engineer', 35, 'region')),
           isNull);
       expect(fieldLeaderRoleOf(_user('GPM', 10, 'company')), isNull);
-      expect(fieldLeaderRoleOf(_user('Amir', 50, 'tent')), isNull);
+      expect(
+        fieldLeaderRoleOf(_user('Camp Manager', 40, 'camp')),
+        FieldLeaderRole.campManager,
+      );
+      expect(
+        fieldLeaderRoleOf(_user('Amir', 50, 'tent')),
+        FieldLeaderRole.amir,
+      );
     });
   });
 }

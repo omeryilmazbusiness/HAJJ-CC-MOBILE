@@ -70,6 +70,27 @@ abstract final class GmPermission {
     qrManage,
     qmsIssueManage,
   ];
+
+  /// Camp Manager in the mobile mock: the backend's default Camp Manager
+  /// role holds only [ops]; this mock adds `task.verify` and
+  /// `qms.issue.manage` so the manager can close Amir work and act on the
+  /// camp's issues. ASSUMPTION, to be confirmed against HAJJ-CC-BE. A
+  /// signed-in backend user's own permissions replace this list.
+  static const List<String> campManager = [
+    ...ops,
+    taskVerify,
+    qmsIssueManage,
+  ];
+
+  /// Amir (block leader) in the mobile mock: works their own tasks, ticks
+  /// checklists and reports issues with photo evidence. The backend has no
+  /// default Amir role yet. ASSUMPTION.
+  static const List<String> amir = [
+    taskSubmitTest,
+    mediaUpload,
+    qmsIssueCreate,
+    checklistSubmit,
+  ];
 }
 
 enum GmTeamRole { supervisor, campManager, amir }
@@ -236,6 +257,8 @@ class GmIssue {
     required this.reporterPhone,
     required this.reportedAtLabel,
     required this.photoLabels,
+    this.blockName,
+    this.evidences = const [],
     this.escalatedTo,
     this.escalationReason,
     this.resolutionNote,
@@ -260,6 +283,13 @@ class GmIssue {
   final String reporterPhone;
   final String reportedAtLabel;
   final List<String> photoLabels;
+
+  /// The camp block the issue is in (e.g. "Block C"); a Camp Manager
+  /// filters the camp's issues by block. Null when not tied to one block.
+  final String? blockName;
+
+  /// Photos attached when the issue was reported from the app.
+  final List<GmEvidence> evidences;
 
   /// Role the issue was sent up to ("GM", "GPM"). Mock-only: the backend has
   /// no QMS escalation action yet.
@@ -303,6 +333,8 @@ class GmIssue {
       reporterPhone: reporterPhone,
       reportedAtLabel: reportedAtLabel,
       photoLabels: photoLabels,
+      blockName: blockName,
+      evidences: evidences,
       escalatedTo: clearEscalatedTo ? null : escalatedTo ?? this.escalatedTo,
       escalationReason: escalationReason ?? this.escalationReason,
       resolutionNote: resolutionNote ?? this.resolutionNote,
@@ -451,7 +483,7 @@ class GmNotificationPrefs {
 
 /// Which hierarchy level the signed-in field leader holds. The same mobile
 /// shell serves both; screens adapt their scope (sector vs. one region).
-enum GmViewerRole { sectorGm, regionSupervisor }
+enum GmViewerRole { sectorGm, regionSupervisor, campManager, amir }
 
 /// The signed-in leader's own profile and scope, as shown on the Command,
 /// Team and Settings screens.
@@ -480,6 +512,8 @@ class GmViewerProfile {
     required this.aboutDescriptionAr,
     required this.permissions,
     this.singleRegion,
+    this.singleCamp,
+    this.blockName,
   });
 
   final GmViewerRole role;
@@ -514,6 +548,13 @@ class GmViewerProfile {
   /// are then filtered by camp instead of by region.
   final GmRegion? singleRegion;
 
+  /// Set when the viewer's scope is one camp (Camp Manager, Amir): issues
+  /// are then filtered by block, and the Command screen shows blocks.
+  final String? singleCamp;
+
+  /// The Amir's own block within [singleCamp] (e.g. "Block C").
+  final String? blockName;
+
   /// Backend permission keys of the viewer's role ([GmPermission]); the UI
   /// only offers actions the backend would accept.
   final List<String> permissions;
@@ -521,6 +562,7 @@ class GmViewerProfile {
   bool can(String permission) => permissions.contains(permission);
 
   bool get isSupervisor => role == GmViewerRole.regionSupervisor;
+  bool get isCampManager => role == GmViewerRole.campManager;
   String get starsLabel => '★' * stars;
 
   /// The same profile with the permissions of a signed-in backend user.
@@ -549,6 +591,8 @@ class GmViewerProfile {
       aboutDescriptionAr: aboutDescriptionAr,
       permissions: List.unmodifiable(next),
       singleRegion: singleRegion,
+      singleCamp: singleCamp,
+      blockName: blockName,
     );
   }
 }
@@ -567,6 +611,7 @@ class GmScenario {
     required this.issues,
     required this.team,
     required this.announcements,
+    this.blockCompletions = const [],
   });
 
   final GmViewerProfile viewer;
@@ -584,6 +629,9 @@ class GmScenario {
   final List<GmTeamMember> Function() team;
   final List<GmAnnouncement> Function() announcements;
 
+  /// Block name and completion percent within a single camp (Camp Manager).
+  final List<(String, int)> blockCompletions;
+
   /// The same mock data, with the viewer holding [permissions] (e.g. those
   /// the backend returned for the signed-in user).
   GmScenario withPermissions(List<String> permissions) {
@@ -598,6 +646,7 @@ class GmScenario {
       issues: issues,
       team: team,
       announcements: announcements,
+      blockCompletions: blockCompletions,
     );
   }
 

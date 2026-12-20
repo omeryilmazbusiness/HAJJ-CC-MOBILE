@@ -68,6 +68,13 @@ class GmStrings {
 
   String get allRegions => isAr ? 'كل المناطق' : 'All regions';
   String get allCamps => isAr ? 'كل المخيمات' : 'All camps';
+  String get allBlocks => isAr ? 'كل المجمعات' : 'All blocks';
+  String campLabel(String camp) =>
+      isAr ? camp.replaceFirst('Camp', 'المخيم') : camp;
+  String blockLabel(String block) =>
+      isAr ? block.replaceFirst('Block', 'المجمع') : block;
+  String get blockCompletion => isAr ? 'إنجاز المجمعات' : 'Block completion';
+  String blocksCount(int n) => isAr ? '$n مجمعات' : '$n blocks';
 
   // Tasks screen
   String get tasksTitle => isAr ? 'المهام' : 'Tasks';
@@ -143,6 +150,9 @@ class GmStrings {
       isAr ? 'تم تعيين البلاغ كمحلول' : 'Issue marked as resolved';
   String get issueEscalatedToast =>
       isAr ? 'تم إرسال البلاغ إلى $upline' : 'Issue sent to $upline';
+  String get finishChecklistFirst => isAr
+      ? 'أكمل جميع بنود القائمة لإرسال المهمة مع الصورة.'
+      : 'Tick every checklist item to submit the task with a photo.';
   String taskSubmittedToast(String verifier) => isAr
       ? 'تم الإرسال للاختبار · بانتظار $verifier'
       : 'Submitted for test · awaiting $verifier';

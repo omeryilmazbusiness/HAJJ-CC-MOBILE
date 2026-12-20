@@ -341,7 +341,29 @@ class GmTaskDetailPage extends StatelessWidget {
                     // Primary action, by what the backend allows this viewer:
                     // the assignee submits for test with photo evidence; a
                     // holder of task.verify verifies the team's RTT tasks.
-                    if (controller.canSubmitForTest(task))
+                    if (controller.checklistBlocksSubmit(task))
+                      GmGlassCard(
+                        key: const Key('task_finish_checklist_hint'),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.checklist_rounded,
+                              color: GmColors.amber,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                s.finishChecklistFirst,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  color: GmColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else if (controller.canSubmitForTest(task))
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(

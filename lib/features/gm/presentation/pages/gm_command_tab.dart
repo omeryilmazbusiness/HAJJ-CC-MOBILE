@@ -112,6 +112,9 @@ class _GmCommandTabState extends State<GmCommandTab> {
               : _announcement(s, newest),
         ),
         const SizedBox(height: 22),
+        if (controller.viewer.singleCamp != null)
+          ..._blockSection(s)
+        else ...[
         Row(
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
@@ -136,6 +139,7 @@ class _GmCommandTabState extends State<GmCommandTab> {
         const SizedBox(height: 10),
         for (final item in controller.scenario.regionCompletions)
           _regionRow(s, item),
+        ],
         const SizedBox(height: 22),
         Text(
           s.needsAttention,
@@ -188,6 +192,80 @@ class _GmCommandTabState extends State<GmCommandTab> {
           ),
       ]),
     );
+  }
+
+  /// Camp Manager: completion per block of the single camp.
+  List<Widget> _blockSection(GmStrings s) {
+    final blocks = widget.controller.scenario.blockCompletions;
+    return [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Expanded(
+            child: Text(
+              s.blockCompletion,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+                color: Color(0xFFF8FAFC),
+              ),
+            ),
+          ),
+          Text(
+            s.blocksCount(blocks.length),
+            style: const TextStyle(fontSize: 12, color: Color(0xFFA3B1C6)),
+          ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      for (final b in blocks)
+        Container(
+          key: Key('command_block_${b.$1}'),
+          height: 48,
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: Color(0x12FFFFFF))),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 96,
+                child: Text(
+                  s.blockLabel(b.$1),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFE2E8F0),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: GmBar(
+                  percent: b.$2,
+                  color: _pctColor(b.$2),
+                  height: 5,
+                  glow: true,
+                ),
+              ),
+              SizedBox(
+                width: 54,
+                child: Text(
+                  '${b.$2}%',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: _pctColor(b.$2),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+    ];
   }
 
   Widget _header(GmStrings s) {

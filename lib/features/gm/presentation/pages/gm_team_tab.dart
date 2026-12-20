@@ -59,6 +59,8 @@ class _GmTeamTabState extends State<GmTeamTab> {
     final viewer = widget.controller.viewer;
     final hasSupervisors =
         widget.controller.team.any((m) => m.role == GmTeamRole.supervisor);
+    final hasCampManagers =
+        widget.controller.team.any((m) => m.role == GmTeamRole.campManager);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 128),
@@ -206,6 +208,7 @@ class _GmTeamTabState extends State<GmTeamTab> {
                 onTap: () =>
                     setState(() => _roleFilter = GmTeamRole.supervisor),
               ),
+            if (hasCampManagers)
             _RoleFilterTab(
               label: s.roleCampMgrs,
               active: _roleFilter == GmTeamRole.campManager,

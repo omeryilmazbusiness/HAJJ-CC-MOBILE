@@ -647,6 +647,28 @@ class _DemoAccounts extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _DemoAccountButton(
+                key: const Key('login_demo_camp_manager'),
+                title: isAr ? 'مدير المخيم' : 'Camp Manager',
+                subtitle: isAr ? 'إبراهيم كايا · المخيم 3' : 'Ibrahim Kaya',
+                onTap: enabled ? () => onPick(MockDemoRole.campManager) : null,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _DemoAccountButton(
+                key: const Key('login_demo_amir'),
+                title: isAr ? 'الأمير' : 'Amir',
+                subtitle: isAr ? 'خالد ناصر · المجمع C' : 'Khaled Nasser',
+                onTap: enabled ? () => onPick(MockDemoRole.amir) : null,
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }
