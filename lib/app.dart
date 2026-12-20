@@ -8,7 +8,9 @@ import 'features/auth/data/token_store.dart';
 import 'features/auth/presentation/pages/authenticated_home_page.dart';
 import 'features/auth/presentation/pages/login_page.dart';
 import 'features/auth/presentation/pages/password_change_page.dart';
+import 'features/auth/models/auth_models.dart';
 import 'features/auth/state/auth_controller.dart';
+import 'features/auth/state/field_role.dart';
 import 'features/gm/presentation/pages/gm_shell_page.dart';
 import 'features/supervisor/presentation/supervisor_shell_page.dart';
 
@@ -24,10 +26,12 @@ class HajjMobileApp extends StatefulWidget {
   final AuthController? authController;
   final LocaleController? localeController;
 
-  /// When true (default when no [authController] is injected), launches the
-  /// offline mock field-leader interface without connecting to backend APIs.
-  /// It opens as the Sector GM (Arafat), or as the Region Supervisor (Iraq)
-  /// when the web URL carries `?role=supervisor`; the login screen offers both.
+  /// When true, signs in with offline demo accounts instead of the backend:
+  /// it opens as the Sector GM (Arafat), or as the Region Supervisor (Iraq)
+  /// when the web URL carries `?role=supervisor`; the login screen offers
+  /// both. Defaults to the `MOCK_AUTH` dart-define (off): the login screen
+  /// then signs in against HAJJ-CC-BE and opens the interface of the user's
+  /// role, still on mock data.
   final bool? useMockGm;
 
   /// Demo account to open with in mock mode; defaults to the `role` URL
@@ -49,7 +53,10 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
   @override
   void initState() {
     super.initState();
-    _useMockGm = widget.useMockGm ?? (widget.authController == null);
+    _useMockGm =
+        widget.useMockGm ??
+        (widget.authController == null &&
+            AppConfig.fromEnvironment().useMockAuth);
     _ownsLocaleController = widget.localeController == null;
     _localeController = widget.localeController ?? LocaleController();
 
@@ -116,6 +123,9 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
     );
   }
 
+  Widget _shellFor(UserProfile user, AuthController auth) =>
+      _shellForUser(user, auth, _localeController);
+
   Widget _buildScreen() {
     final auth = _authController!;
     if (_useMockGm) {
@@ -162,12 +172,40 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
             localeController: _localeController,
           );
         }
-        return AuthenticatedHomePage(
-          user: user,
-          authController: auth,
-          localeController: _localeController,
-        );
+        return _shellFor(user, auth);
     }
+  }
+}
+
+/// Opens the field-leader interface of the signed-in user's role (on mock
+/// data, gated by the user's backend permissions); any other role gets the
+/// account overview.
+Widget _shellForUser(
+  UserProfile user,
+  AuthController auth,
+  LocaleController localeController,
+) {
+  switch (fieldLeaderRoleOf(user)) {
+    case FieldLeaderRole.sectorGm:
+      return GmShellPage(
+        key: ValueKey('gm-${user.id}'),
+        localeController: localeController,
+        permissions: user.permissions,
+        onSignOut: auth.logout,
+      );
+    case FieldLeaderRole.regionSupervisor:
+      return SupervisorShellPage(
+        key: ValueKey('supervisor-${user.id}'),
+        localeController: localeController,
+        permissions: user.permissions,
+        onSignOut: auth.logout,
+      );
+    case null:
+      return AuthenticatedHomePage(
+        user: user,
+        authController: auth,
+        localeController: localeController,
+      );
   }
 }
 

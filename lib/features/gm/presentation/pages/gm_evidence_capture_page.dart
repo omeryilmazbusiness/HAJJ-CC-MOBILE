@@ -288,6 +288,20 @@ class _GmEvidenceCapturePageState extends State<GmEvidenceCapturePage> {
                             fontSize: 12.5,
                           ),
                         ),
+                        if (_cameraError != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _cameraError!,
+                            key: const Key('evidence_camera_error'),
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: GmColors.textDim,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 16),
                         FilledButton(
                           key: const Key('evidence_retry_camera_button'),

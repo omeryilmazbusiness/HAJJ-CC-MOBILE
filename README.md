@@ -23,6 +23,27 @@ flutter run \
   --dart-define=REQUIRED_PROFILE=GPM
 ```
 
+## Sign-in and roles
+
+The login screen signs in against `HAJJ-CC-BE` (`/api/v1/auth/login`, then
+`/api/v1/me`) and opens the interface of the user's role:
+
+- **Sector GM** → GM command interface
+- **Region Supervisor** → Supervisor interface
+- any other role → account overview
+
+The GM and Supervisor interfaces still run on **mock data**; the user's
+backend permissions decide which actions they offer (e.g. only a role with
+`announcement.publish` can publish announcements; nobody but GPM assigns
+tasks).
+
+For an offline demo without the backend, build with
+`--dart-define=MOCK_AUTH=true`: the login screen then offers demo accounts
+(Sector GM, Region Supervisor), and on web `?role=supervisor` opens the
+Supervisor directly.
+
+On web, the backend must allow the app's origin in `CORS_ALLOWED_ORIGINS`.
+
 ## Verification
 
 ```bash

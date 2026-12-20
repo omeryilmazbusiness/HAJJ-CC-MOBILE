@@ -26,6 +26,7 @@ class GmShellPage extends StatefulWidget {
     required this.localeController,
     this.gmController,
     this.scenario = GmMockData.scenario,
+    this.permissions,
     this.onSignOut,
   });
 
@@ -34,6 +35,10 @@ class GmShellPage extends StatefulWidget {
 
   /// Mock data set used when no [gmController] is injected.
   final GmScenario scenario;
+
+  /// Backend permissions of the signed-in user, replacing the mock role's
+  /// defaults so the UI offers exactly what the backend allows.
+  final List<String>? permissions;
   final VoidCallback? onSignOut;
 
   @override
@@ -51,7 +56,14 @@ class _GmShellPageState extends State<GmShellPage> {
   void initState() {
     super.initState();
     _ownsController = widget.gmController == null;
-    _controller = widget.gmController ?? GmController(scenario: widget.scenario);
+    final perms = widget.permissions;
+    _controller =
+        widget.gmController ??
+        GmController(
+          scenario: perms == null
+              ? widget.scenario
+              : widget.scenario.withPermissions(perms),
+        );
   }
 
   @override

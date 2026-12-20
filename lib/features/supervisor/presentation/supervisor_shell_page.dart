@@ -15,6 +15,7 @@ class SupervisorShellPage extends StatelessWidget {
     super.key,
     required this.localeController,
     this.controller,
+    this.permissions,
     this.onSignOut,
   });
 
@@ -23,6 +24,10 @@ class SupervisorShellPage extends StatelessWidget {
   /// Optional injected controller (tests); otherwise the shell creates one
   /// from the Supervisor mock data.
   final GmController? controller;
+
+  /// Backend permissions of the signed-in user; the mock role defaults
+  /// when null.
+  final List<String>? permissions;
   final VoidCallback? onSignOut;
 
   @override
@@ -30,7 +35,9 @@ class SupervisorShellPage extends StatelessWidget {
     return GmShellPage(
       localeController: localeController,
       gmController: controller,
-      scenario: SupervisorMockData.scenario,
+      scenario: permissions == null
+          ? SupervisorMockData.scenario
+          : SupervisorMockData.scenario.withPermissions(permissions!),
       onSignOut: onSignOut,
     );
   }

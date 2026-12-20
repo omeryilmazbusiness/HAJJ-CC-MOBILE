@@ -75,9 +75,24 @@ class GmStrings {
       isAr ? '$scope · $open مفتوحة' : '$scope · $open open';
   String get filterAll => isAr ? 'الكل' : 'All';
   String get filterActive => isAr ? 'نشط' : 'Active';
-  String get filterBlocked => isAr ? 'محجوب' : 'Blocked';
   String get filterOverdue => isAr ? 'متأخر' : 'Overdue';
   String get filterRtt => isAr ? 'جاهز للاختبار' : 'RTT';
+  String get filterDone => isAr ? 'منجز' : 'Done';
+
+  String taskStatusLabel(GmTaskStatus status) {
+    switch (status) {
+      case GmTaskStatus.open:
+        return isAr ? 'مفتوحة' : 'Open';
+      case GmTaskStatus.inProgress:
+        return isAr ? 'قيد التنفيذ' : 'In progress';
+      case GmTaskStatus.readyToTest:
+        return isAr ? 'جاهزة للاختبار' : 'Ready to test';
+      case GmTaskStatus.done:
+        return isAr ? 'منجزة' : 'Done';
+      case GmTaskStatus.cancelled:
+        return isAr ? 'ملغاة' : 'Cancelled';
+    }
+  }
   String assignedToMe(int count) =>
       isAr ? 'المسندة إليّ · $count' : 'Assigned to me · $count';
   String myTeamScope(int count) => isAr ? 'فريقي · $count' : 'My team · $count';
@@ -87,7 +102,7 @@ class GmStrings {
   // Task detail
   String get taskDetails => isAr ? 'تفاصيل المهمة' : 'Task Details';
   String get assignedBy => isAr ? 'المُسنِد' : 'Assigned by';
-  String get approver => isAr ? 'المُعتمد' : 'Approver';
+  String get verifier => isAr ? 'المُتحقق' : 'Verifier';
   String get assignee => isAr ? 'المسؤول' : 'Assignee';
   String get photoProof => isAr ? 'إثبات بالصورة' : 'Photo evidence';
   String get requiredLabel => isAr ? 'مطلوب' : 'Required';
@@ -95,25 +110,17 @@ class GmStrings {
   String get checklistTitle => isAr ? 'قائمة التحقق' : 'Checklist';
   String get completeWithPhoto =>
       isAr ? 'إنهاء مع إثبات مصور' : 'Complete with Photo';
-  String get splitAndAssign =>
-      isAr ? 'تقسيم وإسناد للفريق' : 'Split & Assign';
-  String get reassignViaTeam =>
-      isAr ? 'إعادة إسناد عبر صفحة العضو' : 'View Member / Reassign';
-  String get pendingApprovalStatus => isAr
-      ? 'بانتظار اعتماد مدير المخيم / GPM'
-      : 'Pending Camp Manager / GPM approval';
-  String get completedStatus => isAr ? 'مكتملة' : 'Completed';
-  String get splitModalTitle =>
-      isAr ? 'تقسيم وإسناد المهمة' : 'Split & Assign Task';
-  String get splitResponsibilityNote => isAr
-      ? 'ملاحظة: ستبقى مسؤولاً عن اكتمال المهمة بالكامل.'
-      : 'Note: You remain accountable for the overall completion of this task.';
-  String get splitNoteHint => isAr
-      ? 'اكتب تعليمات واضحة لفريقك...'
-      : 'Write instructions for your team...';
-  String get confirmSplit => isAr ? 'تأكيد التقسيم والإسناد' : 'Confirm Split';
+  String get viewMember => isAr ? 'عرض المسؤول' : 'View assignee';
+  String awaitingVerification(String verifier) => isAr
+      ? 'بانتظار التحقق من $verifier'
+      : 'Awaiting verification by $verifier';
+  String get verifyTask => isAr ? 'تحقق وأنجز المهمة' : 'Verify & mark done';
+  String get completedStatus => isAr ? 'منجزة' : 'Done';
+  String get cancelledStatus => isAr ? 'ملغاة' : 'Cancelled';
+  String get onlyAssigneeSubmits => isAr
+      ? 'يرسل المسؤول عن المهمة الإثبات؛ الإسناد من صلاحيات GPM فقط'
+      : 'The assignee submits evidence; only GPM assigns tasks';
   String get submittedEvidence => isAr ? 'الأدلة المصورة المرفوعة' : 'Submitted Evidence';
-  String get splitHistory => isAr ? 'التوزيع على الفريق' : 'Team Split Assignments';
 
   // Evidence / Camera
   String get photoRequiredToFinish =>
@@ -132,20 +139,15 @@ class GmStrings {
   String get signedOutMockToast => isAr
       ? 'تم تسجيل الخروج (الوضع التجريبي)'
       : 'Signed out (Mock Preview Mode)';
-  String taskReassignedToast(String name) =>
-      isAr ? 'تم إسناد المهمة إلى $name' : 'Task assigned to $name';
   String get issueResolvedToast =>
       isAr ? 'تم تعيين البلاغ كمحلول' : 'Issue marked as resolved';
   String get issueEscalatedToast =>
       isAr ? 'تم إرسال البلاغ إلى $upline' : 'Issue sent to $upline';
-  String get taskSubmittedApprovalToast => isAr
-      ? 'تم الإرسال وبانتظار اعتماد مدير المخيم / GPM'
-      : 'Submitted — pending Camp Manager / GPM approval';
-  String get taskCompletedToast =>
-      isAr ? 'تم إنهاء المهمة بنجاح' : 'Task completed';
-  String taskSplitToast(int count) => isAr
-      ? 'تم تقسيم المهمة وإسنادها إلى $count أعضاء'
-      : 'Task split and assigned to $count team members';
+  String taskSubmittedToast(String verifier) => isAr
+      ? 'تم الإرسال للاختبار · بانتظار $verifier'
+      : 'Submitted for test · awaiting $verifier';
+  String get taskVerifiedToast =>
+      isAr ? 'تم التحقق وإنجاز المهمة' : 'Task verified and done';
   String get uploadFromGallery =>
       isAr ? 'رفع من المعرض' : 'Upload from gallery';
   String get evidenceNoteHint =>
@@ -160,25 +162,55 @@ class GmStrings {
   String issuesSubtitle(String scope, int open) =>
       isAr ? '$scope · $open مفتوح' : '$scope · $open open';
   String get severityCritical => isAr ? 'حرج' : 'Critical';
-  String get severityMajor => isAr ? 'كبير' : 'Major';
-  String get severityMinor => isAr ? 'بسيط' : 'Minor';
+  String get severityHigh => isAr ? 'مرتفع' : 'High';
+  String get severityNormal => isAr ? 'عادي' : 'Normal';
+  String get severityLow => isAr ? 'منخفض' : 'Low';
+
+  /// KPI filter that covers both normal and low severity.
+  String get severityNormalOrLow => isAr ? 'عادي/منخفض' : 'Normal/Low';
+
+  String severityLabel(GmIssueSeverity severity) {
+    switch (severity) {
+      case GmIssueSeverity.critical:
+        return severityCritical;
+      case GmIssueSeverity.high:
+        return severityHigh;
+      case GmIssueSeverity.normal:
+        return severityNormal;
+      case GmIssueSeverity.low:
+        return severityLow;
+    }
+  }
   String get statusEscalated => isAr ? 'مُصعّد' : 'Escalated';
   String get noIssuesMatch =>
       isAr ? 'لا توجد بلاغات مطابقة للتصفية' : 'No issues match current filters';
 
   String issueStatusLabel(GmIssueStatus status) {
     switch (status) {
+      case GmIssueStatus.pendingVerification:
+        return isAr ? 'بانتظار التحقق' : 'Pending verification';
       case GmIssueStatus.open:
         return isAr ? 'مفتوح' : 'Open';
-      case GmIssueStatus.investigating:
-        return isAr ? 'قيد التحقيق' : 'Investigating';
-      case GmIssueStatus.awaitingContractor:
-        return isAr ? 'بانتظار المقاول' : 'Awaiting contractor';
-      case GmIssueStatus.escalatedToGpm:
-        return isAr ? 'مُرسل إلى $upline' : 'Sent to $upline';
+      case GmIssueStatus.acknowledged:
+        return isAr ? 'تم الاستلام' : 'Acknowledged';
+      case GmIssueStatus.inProgress:
+        return isAr ? 'قيد المعالجة' : 'In progress';
       case GmIssueStatus.resolved:
         return isAr ? 'تم الحل' : 'Resolved';
+      case GmIssueStatus.closed:
+        return isAr ? 'مغلق' : 'Closed';
+      case GmIssueStatus.rejected:
+        return isAr ? 'مرفوض' : 'Rejected';
     }
+  }
+
+  /// Status line of an issue, naming where it was sent when escalated.
+  String issueStateLabel(GmIssue issue) {
+    final target = issue.escalatedTo;
+    if (issue.isEscalated && target != null) {
+      return isAr ? 'مُرسل إلى $target' : 'Sent to $target';
+    }
+    return issueStatusLabel(issue.status);
   }
 
   // Issue detail
@@ -189,6 +221,12 @@ class GmStrings {
   String get callContractor => isAr ? 'اتصال بالمقاول' : 'Call Contractor';
   String get callReporter => isAr ? 'اتصال بالمُبلّغ' : 'Call Reporter';
   String get markResolved => isAr ? 'تعيين كمحلول' : 'Mark as Resolved';
+  String get acknowledgeIssue => isAr ? 'استلام البلاغ' : 'Acknowledge';
+  String get startIssueWork => isAr ? 'بدء المعالجة' : 'Start work';
+  String get issueAcknowledgedToast =>
+      isAr ? 'تم استلام البلاغ' : 'Issue acknowledged';
+  String get issueStartedToast =>
+      isAr ? 'بدأت معالجة البلاغ' : 'Work on the issue started';
   String get sendToGpm => isAr ? 'إرسال إلى $upline' : 'Send to $upline';
   String get escalateReasonTitle =>
       isAr ? 'إرسال البلاغ إلى $upline' : 'Send Issue to $upline';
@@ -197,7 +235,7 @@ class GmStrings {
       : 'Enter reason for escalation to $upline (required)...';
   String get confirmEscalate => isAr ? 'إرسال إلى $upline' : 'Send to $upline';
   String get escalationReasonLabel =>
-      isAr ? 'سبب التصعيد إلى $upline' : 'Escalation Reason';
+      isAr ? 'سبب التصعيد' : 'Escalation reason';
 
   // Team screen
   String get myTeamTitle => isAr ? 'فريقي' : 'My Team';
@@ -225,25 +263,32 @@ class GmStrings {
   // Team member detail
   String get actionCall => isAr ? 'اتصال' : 'Call';
   String get actionMessage => isAr ? 'رسالة' : 'Message';
-  String get actionAssign => isAr ? 'إسناد' : 'Assign';
   String get openTasksLabel => isAr ? 'مهام مفتوحة' : 'Open tasks';
   String get overdueLabel => isAr ? 'متأخرة' : 'Overdue';
   String get issuesLabel => isAr ? 'بلاغات' : 'Issues';
   String get trackProgress => isAr ? 'تقدم البرامج' : 'Track progress';
   String get activeTasks => isAr ? 'المهام النشطة' : 'Active tasks';
-  String get assignExistingTaskTitle =>
-      isAr ? 'إسناد مهمة قائمة' : 'Assign Existing Task';
   String get sendMessageTitle => isAr ? 'إرسال رسالة سريعة' : 'Quick Message';
   String get messageHint =>
       isAr ? 'اكتب رسالتك هنا...' : 'Type your message...';
   String get send => isAr ? 'إرسال' : 'Send';
 
   // Announcements
-  String get announcementsTitle =>
-      isAr ? 'إعلانات GPM' : 'GPM Announcements';
+  String get announcementsTitle => isAr ? 'الإعلانات' : 'Announcements';
   String get readOnlyNotice => isAr
-      ? 'للقراءة فقط · النشر متاح لـ GPM فقط'
-      : 'Read-only · Only GPM can publish announcements';
+      ? 'للقراءة فقط · النشر متاح لـ GPM ومدير القطاع'
+      : 'Read-only · GPM and Sector GMs publish announcements';
+  String publishScopeNotice(String scope) => isAr
+      ? 'يمكنك النشر إلى $scope'
+      : 'You can publish to the $scope';
+  String get newAnnouncement => isAr ? 'إعلان جديد' : 'New announcement';
+  String get announcementTitleHint => isAr ? 'العنوان' : 'Title';
+  String get announcementBodyHint =>
+      isAr ? 'نص الإعلان...' : 'Announcement text...';
+  String get markUrgent => isAr ? 'عاجل' : 'Urgent';
+  String get publish => isAr ? 'نشر' : 'Publish';
+  String get announcementPublishedToast =>
+      isAr ? 'تم نشر الإعلان' : 'Announcement published';
   String get urgentBadge => isAr ? 'عاجل' : 'URGENT';
 
   // Settings

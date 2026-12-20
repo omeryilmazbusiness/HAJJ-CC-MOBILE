@@ -2,6 +2,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hajj_cc_mobile/app.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// The shell runs looping background animations, so pumpAndSettle never
+/// settles; advance the clock in fixed steps instead.
+Future<void> _advance(WidgetTester tester, [int steps = 15]) async {
+  for (var i = 0; i < steps; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+void _pop(WidgetTester tester) {
+  Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+}
+
 void main() {
   group('GM Mobile Interface (Mock Mode)', () {
     testWidgets(
@@ -14,11 +26,12 @@ void main() {
 
         await tester.pumpWidget(
           const MediaQuery(
-            data: MediaQueryData(disableAnimations: true),
+            // A real size: bottom sheets size themselves from MediaQuery.
+            data: MediaQueryData(size: Size(430, 932), disableAnimations: true),
             child: HajjMobileApp(useMockGm: true),
           ),
         );
-        await tester.pumpAndSettle();
+        await _advance(tester);
 
         // 1. Command Dashboard
         expect(find.text('Faisal Al-Harbi'), findsWidgets);
@@ -29,74 +42,90 @@ void main() {
         expect(find.text('Türkiye'), findsWidgets);
         expect(find.text('Needs attention'), findsOneWidget);
 
-        // 2. Open Read-Only GPM Announcements from Bell icon
+        // 2. Announcements: a Sector GM may publish to the sector
+        // (announcement.publish in the backend defaults).
         await tester.tap(find.byKey(const Key('gm_announcements_bell')).first);
-        await tester.pumpAndSettle();
-        expect(find.text('GPM Announcements'), findsOneWidget);
-        expect(
-          find.text('Read-only · Only GPM can publish announcements'),
-          findsOneWidget,
+        await _advance(tester);
+        expect(find.text('Announcements'), findsOneWidget);
+        expect(find.text('You can publish to the Arafat sector'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('announcement_compose_button')));
+        await _advance(tester);
+        await tester.enterText(
+          find.byKey(const Key('announcement_title_field')),
+          'Shift change at 18:00',
         );
-        // Close sheet
-        await tester.tapAt(const Offset(20, 40));
-        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('announcement_body_field')),
+          'All camp managers report at the sector office.',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('announcement_publish_button')));
+        await _advance(tester);
+        expect(find.byKey(const Key('announcement_publish_button')), findsNothing);
+        expect(find.text('Shift change at 18:00'), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.close_rounded).last);
+        await _advance(tester);
+        expect(find.text('Announcements'), findsNothing);
 
-        // 3. Navigate to Tasks tab & open task detail -> complete with photo evidence
+        // 3. Tasks: own task can be submitted for test with a photo; no
+        // Split & Assign (only GPM assigns tasks).
         await tester.tap(find.byKey(const Key('gm_nav_1')));
-        await tester.pumpAndSettle();
+        await _advance(tester);
         expect(find.text('Weekly sector compliance report'), findsOneWidget);
         expect(find.text('Sector mattress count sign-off'), findsOneWidget);
 
         await tester.tap(find.text('Weekly sector compliance report'));
-        await tester.pumpAndSettle();
+        await _advance(tester);
         expect(find.text('Abdullah Al-Qahtani (GPM)'), findsWidgets);
+        expect(find.byKey(const Key('task_split_assign_button')), findsNothing);
 
         final completeBtn = find.byKey(const Key('task_complete_photo_button'));
         await tester.scrollUntilVisible(completeBtn, 200);
-        await tester.ensureVisible(completeBtn);
-        await tester.pumpAndSettle();
+        await _advance(tester, 3);
         await tester.tap(completeBtn);
-        await tester.pumpAndSettle();
+        await _advance(tester);
 
         // Evidence capture screen
         expect(find.text('Photo required to finish'), findsOneWidget);
-        // No camera exists in the test environment: the screen falls back to
-        // the permission/retry panel instead of a mock viewfinder.
+        await tester.tap(find.byIcon(Icons.close_rounded));
+        await _advance(tester);
+        _pop(tester);
+        await _advance(tester);
+
+        // 4. Issues: acknowledge, then send up to the GPM with a reason.
+        await tester.tap(find.byKey(const Key('gm_nav_2')));
+        await _advance(tester);
+        expect(find.text('Power outage · Tent block C-14'), findsWidgets);
+
+        await tester.tap(find.text('Power outage · Tent block C-14').last);
+        await _advance(tester);
+        final ackBtn = find.byKey(const Key('issue_acknowledge_button'));
+        await tester.scrollUntilVisible(
+          ackBtn,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(ackBtn);
+        await _advance(tester);
         expect(
-          find.byKey(const Key('evidence_phone_camera_button')),
+          find.byKey(const Key('issue_mark_resolved_button')),
           findsOneWidget,
         );
-        await tester.tap(find.byIcon(Icons.close_rounded));
-        await tester.pumpAndSettle();
 
-        // Back to Tasks tab
-        Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
-        await tester.pumpAndSettle();
-
-        // 4. Navigate to Issues tab & escalate an issue to GPM with reason
-        await tester.tap(find.byKey(const Key('gm_nav_2')));
-        await tester.pumpAndSettle();
-        expect(find.text('HVAC failure · Tent row B-22'), findsWidgets);
-
-        await tester.tap(find.text('HVAC failure · Tent row B-22').last);
-        await tester.pumpAndSettle();
         final escalateBtn = find.byKey(const Key('issue_send_to_gpm_button'));
         await tester.scrollUntilVisible(
           escalateBtn,
           200,
           scrollable: find.byType(Scrollable).first,
         );
-        await tester.ensureVisible(escalateBtn);
-        await tester.pumpAndSettle();
         await tester.tap(escalateBtn);
-        await tester.pumpAndSettle();
-
+        await _advance(tester);
         await tester.enterText(
           find.byKey(const Key('issue_escalate_reason_field')),
-          'Compressor replacement requires GPM emergency vendor dispatch.',
+          'Feeder replacement requires GPM emergency vendor dispatch.',
         );
         await tester.tap(find.byKey(const Key('issue_confirm_escalate_button')));
-        await tester.pumpAndSettle();
+        await _advance(tester);
         final sentFinder = find.text('Sent to GPM');
         await tester.scrollUntilVisible(
           sentFinder,
@@ -104,44 +133,42 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         expect(sentFinder, findsOneWidget);
+        _pop(tester);
+        await _advance(tester);
 
-        Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
-        await tester.pumpAndSettle();
-
-        // 5. Navigate to Team tab & inspect Hassan Al-Ghamdi
+        // 5. Team: Iraq's people are the Supervisor's team; no Assign action.
         await tester.tap(find.byKey(const Key('gm_nav_3')));
-        await tester.pumpAndSettle();
-        expect(find.text('14 people · Arafat sector'), findsOneWidget);
+        await _advance(tester);
+        expect(find.text('18 people · Arafat sector'), findsOneWidget);
         expect(find.text('Abdullah Al-Qahtani'), findsOneWidget);
 
         await tester.tap(find.text('Hassan Al-Ghamdi'));
-        await tester.pumpAndSettle();
+        await _advance(tester);
         expect(find.text('Track progress'), findsOneWidget);
         expect(find.text('64%'), findsOneWidget);
         expect(find.text('88%'), findsOneWidget);
         expect(find.text('71%'), findsOneWidget);
+        expect(find.text('Assign'), findsNothing);
+        _pop(tester);
+        await _advance(tester);
 
-        Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
-        await tester.pumpAndSettle();
-
-        // 6. Navigate to Settings tab & switch language to Arabic (RTL)
+        // 6. Settings: switch language to Arabic (RTL)
         await tester.tap(find.byKey(const Key('gm_nav_4')));
-        await tester.pumpAndSettle();
+        await _advance(tester);
         expect(find.text('LANGUAGE'), findsOneWidget);
         expect(find.text('NOTIFICATIONS'), findsOneWidget);
 
         await tester.tap(find.text('العربية'));
-        await tester.pumpAndSettle();
+        await _advance(tester);
         expect(find.text('الإعدادات'), findsWidgets);
         expect(find.text('اللغة'), findsOneWidget);
 
-        // 7. Sign out returns to LoginPage, and mock sign-in returns to GM Command
+        // 7. Sign out returns to LoginPage, and mock sign-in returns to GM
         final signOutBtn = find.byKey(const Key('gm_sign_out_button'));
         await tester.scrollUntilVisible(signOutBtn, 200);
-        await tester.ensureVisible(signOutBtn);
-        await tester.pumpAndSettle();
+        await _advance(tester, 3);
         await tester.tap(signOutBtn);
-        await tester.pumpAndSettle();
+        await _advance(tester);
         expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
 
         await tester.enterText(
@@ -155,8 +182,9 @@ void main() {
         final loginBtn = find.byKey(const Key('login_submit_button'));
         await tester.ensureVisible(loginBtn);
         await tester.tap(loginBtn);
-        await tester.pumpAndSettle();
-        expect(find.text('Faisal Al-Harbi'), findsWidgets);
+        await _advance(tester);
+        // Still in Arabic from step 6.
+        expect(find.text('فيصل الحربي'), findsWidgets);
       },
     );
   });

@@ -278,7 +278,7 @@ class _GmTeamTabState extends State<GmTeamTab> {
                                 ),
                               ],
                             ),
-                            if (m.overdueTasks > 0) ...[
+                            if (widget.controller.overdueTasksFor(m) > 0) ...[
                               const SizedBox(height: 4),
                               Text(
                                 s.overdueTaskBadge,

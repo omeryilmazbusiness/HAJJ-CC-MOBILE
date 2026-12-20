@@ -5,8 +5,9 @@ import '../../i18n/gm_strings.dart';
 import '../../state/gm_controller.dart';
 import 'gm_scaffold_bg.dart';
 
-/// Read-only GPM Announcements bottom sheet.
-/// Per GM Yetki Rehberi: GM can only READ announcements from GPM (cannot create/publish).
+/// Announcements bottom sheet. Everyone reads; a role with
+/// `announcement.publish` (GPM, Sector GM in the backend defaults) can also
+/// publish to its own scope. A Region Supervisor reads only.
 Future<void> showGmAnnouncementsSheet({
   required BuildContext context,
   required GmController controller,
@@ -20,7 +21,9 @@ Future<void> showGmAnnouncementsSheet({
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) {
-      return Directionality(
+      return AnimatedBuilder(
+        animation: controller,
+        builder: (ctx, _) => Directionality(
         textDirection: localeController.textDirection,
         child: Container(
           constraints: BoxConstraints(
@@ -69,7 +72,13 @@ Future<void> showGmAnnouncementsSheet({
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            s.readOnlyNotice,
+                            controller.canPublishAnnouncements
+                                ? s.publishScopeNotice(
+                                    s.isAr
+                                        ? controller.viewer.scopeLabelAr
+                                        : controller.viewer.scopeLabel,
+                                  )
+                                : s.readOnlyNotice,
                             style: const TextStyle(
                               fontSize: 11.5,
                               color: GmColors.textMuted,
@@ -78,6 +87,20 @@ Future<void> showGmAnnouncementsSheet({
                         ],
                       ),
                     ),
+                    if (controller.canPublishAnnouncements)
+                      IconButton(
+                        key: const Key('announcement_compose_button'),
+                        tooltip: s.newAnnouncement,
+                        onPressed: () => _openCompose(
+                          ctx,
+                          controller,
+                          localeController,
+                        ),
+                        icon: const Icon(
+                          Icons.edit_note_rounded,
+                          color: GmColors.sky,
+                        ),
+                      ),
                     IconButton(
                       onPressed: () => Navigator.of(ctx).pop(),
                       icon: const Icon(
@@ -182,7 +205,174 @@ Future<void> showGmAnnouncementsSheet({
             ],
           ),
         ),
+        ),
       );
     },
   );
+}
+
+Future<void> _openCompose(
+  BuildContext context,
+  GmController controller,
+  LocaleController localeController,
+) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _ComposeAnnouncementSheet(
+      controller: controller,
+      localeController: localeController,
+    ),
+  );
+}
+
+class _ComposeAnnouncementSheet extends StatefulWidget {
+  const _ComposeAnnouncementSheet({
+    required this.controller,
+    required this.localeController,
+  });
+
+  final GmController controller;
+  final LocaleController localeController;
+
+  @override
+  State<_ComposeAnnouncementSheet> createState() =>
+      _ComposeAnnouncementSheetState();
+}
+
+class _ComposeAnnouncementSheetState extends State<_ComposeAnnouncementSheet> {
+  final _title = TextEditingController();
+  final _body = TextEditingController();
+  bool _urgent = false;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _body.dispose();
+    super.dispose();
+  }
+
+  bool get _valid =>
+      _title.text.trim().isNotEmpty && _body.text.trim().isNotEmpty;
+
+  InputDecoration _decoration(String hint) => InputDecoration(
+    hintText: hint,
+    hintStyle: const TextStyle(color: GmColors.textDim),
+    filled: true,
+    fillColor: const Color(0xFF0F1B2E),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide.none,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = GmStrings.of(widget.localeController.locale);
+    return Directionality(
+      textDirection: widget.localeController.textDirection,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Color(0xFF0A1424),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(
+              top: BorderSide(color: Color(0x3838BDF8), width: 1),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.newAnnouncement,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: GmColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  key: const Key('announcement_title_field'),
+                  controller: _title,
+                  onChanged: (_) => setState(() {}),
+                  style: const TextStyle(color: GmColors.textPrimary),
+                  decoration: _decoration(s.announcementTitleHint),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  key: const Key('announcement_body_field'),
+                  controller: _body,
+                  onChanged: (_) => setState(() {}),
+                  minLines: 3,
+                  maxLines: 6,
+                  style: const TextStyle(color: GmColors.textPrimary),
+                  decoration: _decoration(s.announcementBodyHint),
+                ),
+                const SizedBox(height: 6),
+                Material(
+                  type: MaterialType.transparency,
+                  child: SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _urgent,
+                    activeThumbColor: GmColors.coral,
+                    onChanged: (v) => setState(() => _urgent = v),
+                    title: Text(
+                      s.markUrgent,
+                      style: const TextStyle(color: GmColors.textPrimary),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    key: const Key('announcement_publish_button'),
+                    onPressed: _valid
+                        ? () {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final ok = widget.controller.publishAnnouncement(
+                              title: _title.text,
+                              body: _body.text,
+                              urgent: _urgent,
+                            );
+                            Navigator.of(context).pop();
+                            if (ok) {
+                              showGmToastOn(
+                                messenger,
+                                s.announcementPublishedToast,
+                              );
+                            }
+                          }
+                        : null,
+                    icon: const Icon(Icons.campaign_outlined),
+                    label: Text(
+                      s.publish,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: GmColors.sky,
+                      foregroundColor: const Color(0xFF04111F),
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

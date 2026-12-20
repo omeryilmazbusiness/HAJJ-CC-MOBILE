@@ -6,16 +6,70 @@ enum GmProgram { cahiziye, imtithal, qAndQ }
 
 enum GmRegion { egypt, iraq, turkiye }
 
-enum GmTaskStatus { active, blocked, overdue, rtt, pendingApproval, completed }
+/// Task lifecycle, mirroring the backend (`internal/work/domain/task.go`):
+/// open → in_progress → ready_to_test (photo evidence attached) → done
+/// (verified by a holder of `task.verify`); cancelled at any open stage.
+/// "Overdue" is not a status: it is an SLA breach flag on an open task.
+enum GmTaskStatus { open, inProgress, readyToTest, done, cancelled }
 
-enum GmIssueSeverity { critical, major, minor }
+/// QMS issue severity, mirroring the backend (`internal/qms/domain`).
+enum GmIssueSeverity { low, normal, high, critical }
 
+/// QMS issue lifecycle, mirroring the backend (`internal/qms/domain`):
+/// open → acknowledged → in_progress → resolved → closed; open/acknowledged
+/// can be rejected. Public QR reports start as pending_verification.
 enum GmIssueStatus {
+  pendingVerification,
   open,
-  investigating,
-  awaitingContractor,
-  escalatedToGpm,
+  acknowledged,
+  inProgress,
   resolved,
+  closed,
+  rejected,
+}
+
+/// Permission keys used by the field-leader UI; the same strings as the
+/// backend (`internal/shared/authz/permission.go`).
+abstract final class GmPermission {
+  static const taskReadSubtree = 'task.read.subtree';
+  static const taskSubmitTest = 'task.submit_test';
+  static const taskVerify = 'task.verify';
+  static const taskAssign = 'task.assign';
+  static const announcementPublish = 'announcement.publish';
+  static const qmsIssueCreate = 'qms.issue.create';
+  static const qmsIssueReadSubtree = 'qms.issue.read.subtree';
+  static const qmsIssueManage = 'qms.issue.manage';
+  static const checklistSubmit = 'checklist.submit';
+  static const userProvisionChild = 'user.provision.child';
+  static const mediaUpload = 'media.upload';
+  static const qrManage = 'qr.manage';
+
+  /// Shared by Sector GM, Region Supervisor and Camp Manager
+  /// (`DefaultRoles` in `internal/identity/domain/role.go`).
+  static const List<String> ops = [
+    taskReadSubtree,
+    taskSubmitTest,
+    mediaUpload,
+    qmsIssueCreate,
+    qmsIssueReadSubtree,
+    checklistSubmit,
+    userProvisionChild,
+  ];
+
+  static const List<String> sectorGm = [
+    ...ops,
+    announcementPublish,
+    taskVerify,
+    qrManage,
+    qmsIssueManage,
+  ];
+
+  static const List<String> regionSupervisor = [
+    ...ops,
+    taskVerify,
+    qrManage,
+    qmsIssueManage,
+  ];
 }
 
 enum GmTeamRole { supervisor, campManager, amir }
@@ -63,18 +117,6 @@ class GmChecklistItem {
   }
 }
 
-class GmTaskSplitAssignment {
-  const GmTaskSplitAssignment({
-    required this.memberIds,
-    required this.note,
-    required this.createdAt,
-  });
-
-  final List<String> memberIds;
-  final String note;
-  final DateTime createdAt;
-}
-
 class GmTask {
   const GmTask({
     required this.id,
@@ -89,17 +131,16 @@ class GmTask {
     required this.assigneeId,
     required this.assigneeName,
     required this.assignedByName,
-    required this.approverName,
-    required this.requiresApproval,
+    required this.verifierName,
     required this.photoRequired,
     required this.region,
     required this.campName,
     required this.areaName,
     required this.description,
     required this.descriptionAr,
+    this.slaBreached = false,
     this.checklist = const [],
     this.evidences = const [],
-    this.splitAssignments = const [],
   });
 
   final String id;
@@ -114,9 +155,13 @@ class GmTask {
   final String assigneeId;
   final String assigneeName;
   final String assignedByName;
-  final String approverName;
-  final bool requiresApproval;
+
+  /// Who verifies the task once it is ready to test (`task.verify`).
+  final String verifierName;
   final bool photoRequired;
+
+  /// The task's SLA breach time has passed while it is still open.
+  final bool slaBreached;
   final GmRegion region;
   final String campName;
   final String areaName;
@@ -124,19 +169,24 @@ class GmTask {
   final String descriptionAr;
   final List<GmChecklistItem> checklist;
   final List<GmEvidence> evidences;
-  final List<GmTaskSplitAssignment> splitAssignments;
 
-  bool get isOverdue => status == GmTaskStatus.overdue;
+  /// Done or cancelled.
+  bool get isClosed =>
+      status == GmTaskStatus.done || status == GmTaskStatus.cancelled;
+
+  /// Open or in progress: work still to do by the assignee.
+  bool get isActive =>
+      status == GmTaskStatus.open || status == GmTaskStatus.inProgress;
+
+  bool get isOverdue => slaBreached && !isClosed;
 
   GmTask copyWith({
     GmTaskStatus? status,
     int? progressPercent,
     bool? assignedToMe,
-    String? assigneeId,
-    String? assigneeName,
+    bool? slaBreached,
     List<GmChecklistItem>? checklist,
     List<GmEvidence>? evidences,
-    List<GmTaskSplitAssignment>? splitAssignments,
   }) {
     return GmTask(
       id: id,
@@ -148,12 +198,12 @@ class GmTask {
       slaLabel: slaLabel,
       slaLabelAr: slaLabelAr,
       assignedToMe: assignedToMe ?? this.assignedToMe,
-      assigneeId: assigneeId ?? this.assigneeId,
-      assigneeName: assigneeName ?? this.assigneeName,
+      assigneeId: assigneeId,
+      assigneeName: assigneeName,
       assignedByName: assignedByName,
-      approverName: approverName,
-      requiresApproval: requiresApproval,
+      verifierName: verifierName,
       photoRequired: photoRequired,
+      slaBreached: slaBreached ?? this.slaBreached,
       region: region,
       campName: campName,
       areaName: areaName,
@@ -161,7 +211,6 @@ class GmTask {
       descriptionAr: descriptionAr,
       checklist: checklist ?? this.checklist,
       evidences: evidences ?? this.evidences,
-      splitAssignments: splitAssignments ?? this.splitAssignments,
     );
   }
 }
@@ -187,6 +236,7 @@ class GmIssue {
     required this.reporterPhone,
     required this.reportedAtLabel,
     required this.photoLabels,
+    this.escalatedTo,
     this.escalationReason,
     this.resolutionNote,
   });
@@ -210,14 +260,26 @@ class GmIssue {
   final String reporterPhone;
   final String reportedAtLabel;
   final List<String> photoLabels;
+
+  /// Role the issue was sent up to ("GM", "GPM"). Mock-only: the backend has
+  /// no QMS escalation action yet.
+  final String? escalatedTo;
   final String? escalationReason;
   final String? resolutionNote;
 
-  bool get isEscalated => status == GmIssueStatus.escalatedToGpm;
-  bool get isResolved => status == GmIssueStatus.resolved;
+  bool get isEscalated => escalatedTo != null && !isResolved;
+
+  /// Resolved, closed or rejected: nothing left to do on it.
+  bool get isResolved =>
+      status == GmIssueStatus.resolved ||
+      status == GmIssueStatus.closed ||
+      status == GmIssueStatus.rejected;
 
   GmIssue copyWith({
     GmIssueStatus? status,
+    bool? assignedToMe,
+    String? escalatedTo,
+    bool clearEscalatedTo = false,
     String? escalationReason,
     String? resolutionNote,
   }) {
@@ -227,7 +289,7 @@ class GmIssue {
       titleAr: titleAr,
       severity: severity,
       status: status ?? this.status,
-      assignedToMe: assignedToMe,
+      assignedToMe: assignedToMe ?? this.assignedToMe,
       region: region,
       campName: campName,
       areaName: areaName,
@@ -241,12 +303,16 @@ class GmIssue {
       reporterPhone: reporterPhone,
       reportedAtLabel: reportedAtLabel,
       photoLabels: photoLabels,
+      escalatedTo: clearEscalatedTo ? null : escalatedTo ?? this.escalatedTo,
       escalationReason: escalationReason ?? this.escalationReason,
       resolutionNote: resolutionNote ?? this.resolutionNote,
     );
   }
 }
 
+/// A person in the viewer's subtree. Their open/overdue task and issue
+/// counts are derived from the task and issue lists (see [GmController]), so
+/// cards, filters and detail pages always agree.
 class GmTeamMember {
   const GmTeamMember({
     required this.id,
@@ -257,13 +323,11 @@ class GmTeamMember {
     required this.region,
     required this.phone,
     required this.online,
-    required this.openTasks,
-    required this.overdueTasks,
-    required this.issuesCount,
     required this.cahiziyeProgress,
     required this.imtithalProgress,
     required this.qAndQProgress,
     required this.avatarAccent,
+    this.campName,
   });
 
   final String id;
@@ -272,11 +336,12 @@ class GmTeamMember {
   final String assignmentLabel;
   final String reportsToLabel;
   final GmRegion region;
+
+  /// The camp a Camp Manager or Amir works in (e.g. "Camp 3"); null for a
+  /// Region Supervisor, whose scope is the whole [region].
+  final String? campName;
   final String phone;
   final bool online;
-  final int openTasks;
-  final int overdueTasks;
-  final int issuesCount;
   final int cahiziyeProgress;
   final int imtithalProgress;
   final int qAndQProgress;
@@ -297,30 +362,6 @@ class GmTeamMember {
     final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
-  }
-
-  GmTeamMember copyWith({
-    int? openTasks,
-    int? overdueTasks,
-    int? issuesCount,
-  }) {
-    return GmTeamMember(
-      id: id,
-      name: name,
-      role: role,
-      assignmentLabel: assignmentLabel,
-      reportsToLabel: reportsToLabel,
-      region: region,
-      phone: phone,
-      online: online,
-      openTasks: openTasks ?? this.openTasks,
-      overdueTasks: overdueTasks ?? this.overdueTasks,
-      issuesCount: issuesCount ?? this.issuesCount,
-      cahiziyeProgress: cahiziyeProgress,
-      imtithalProgress: imtithalProgress,
-      qAndQProgress: qAndQProgress,
-      avatarAccent: avatarAccent,
-    );
   }
 }
 
@@ -437,6 +478,7 @@ class GmViewerProfile {
     required this.reportsToPhoto,
     required this.aboutDescription,
     required this.aboutDescriptionAr,
+    required this.permissions,
     this.singleRegion,
   });
 
@@ -472,8 +514,43 @@ class GmViewerProfile {
   /// are then filtered by camp instead of by region.
   final GmRegion? singleRegion;
 
+  /// Backend permission keys of the viewer's role ([GmPermission]); the UI
+  /// only offers actions the backend would accept.
+  final List<String> permissions;
+
+  bool can(String permission) => permissions.contains(permission);
+
   bool get isSupervisor => role == GmViewerRole.regionSupervisor;
   String get starsLabel => '★' * stars;
+
+  /// The same profile with the permissions of a signed-in backend user.
+  GmViewerProfile withPermissions(List<String> next) {
+    return GmViewerProfile(
+      role: role,
+      name: name,
+      nameAr: nameAr,
+      initials: initials,
+      photo: photo,
+      stars: stars,
+      roleShort: roleShort,
+      roleShortAr: roleShortAr,
+      roleFull: roleFull,
+      roleFullAr: roleFullAr,
+      scopeLabel: scopeLabel,
+      scopeLabelAr: scopeLabelAr,
+      issuesScopeLabel: issuesScopeLabel,
+      issuesScopeLabelAr: issuesScopeLabelAr,
+      reportsToRole: reportsToRole,
+      reportsToName: reportsToName,
+      reportsToPhone: reportsToPhone,
+      reportsToInitials: reportsToInitials,
+      reportsToPhoto: reportsToPhoto,
+      aboutDescription: aboutDescription,
+      aboutDescriptionAr: aboutDescriptionAr,
+      permissions: List.unmodifiable(next),
+      singleRegion: singleRegion,
+    );
+  }
 }
 
 /// A complete mock data set for one viewer: profile, KPIs and the initial
@@ -481,7 +558,7 @@ class GmViewerProfile {
 class GmScenario {
   const GmScenario({
     required this.viewer,
-    required this.totalOpenTasks,
+    required this.viewerId,
     required this.overallCompletion,
     required this.regionCompletions,
     required this.campCompletions,
@@ -493,7 +570,9 @@ class GmScenario {
   });
 
   final GmViewerProfile viewer;
-  final int totalOpenTasks;
+
+  /// The viewer's own id as an assignee in [tasks].
+  final String viewerId;
   final int overallCompletion;
   final List<GmRegionCompletion> regionCompletions;
 
@@ -504,6 +583,23 @@ class GmScenario {
   final List<GmIssue> Function() issues;
   final List<GmTeamMember> Function() team;
   final List<GmAnnouncement> Function() announcements;
+
+  /// The same mock data, with the viewer holding [permissions] (e.g. those
+  /// the backend returned for the signed-in user).
+  GmScenario withPermissions(List<String> permissions) {
+    return GmScenario(
+      viewer: viewer.withPermissions(permissions),
+      viewerId: viewerId,
+      overallCompletion: overallCompletion,
+      regionCompletions: regionCompletions,
+      campCompletions: campCompletions,
+      rangeProgramStats: rangeProgramStats,
+      tasks: tasks,
+      issues: issues,
+      team: team,
+      announcements: announcements,
+    );
+  }
 
   int get totalCamps =>
       regionCompletions.fold(0, (sum, r) => sum + r.campCount);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../gm/models/gm_models.dart';
 import '../data/auth_api_client.dart';
 import '../models/auth_models.dart';
 
@@ -218,20 +219,12 @@ class MockGmAuthController extends AuthController {
         id: 'role-assign-sup-1',
         roleId: 'role-region-supervisor',
         roleName: 'Region Supervisor',
-        level: 3,
+        level: 30,
         scopeType: 'region',
         scopeId: 'iraq',
       ),
     ],
-    permissions: [
-      'task.read.subtree',
-      'task.verify',
-      'task.submit_test',
-      'qms.issue.read.subtree',
-      'qms.issue.manage',
-      'media.upload',
-      'checklist.submit',
-    ],
+    permissions: GmPermission.regionSupervisor,
   );
 
   static const UserProfile _mockGmUser = UserProfile(
@@ -248,20 +241,12 @@ class MockGmAuthController extends AuthController {
         id: 'role-assign-gm-1',
         roleId: 'role-sector-gm',
         roleName: 'Sector GM',
-        level: 2,
+        level: 20,
         scopeType: 'sector',
         scopeId: 'arafat',
       ),
     ],
-    permissions: [
-      'task.read.subtree',
-      'task.verify',
-      'task.submit_test',
-      'qms.issue.read.subtree',
-      'qms.issue.manage',
-      'media.upload',
-      'checklist.submit',
-    ],
+    permissions: GmPermission.sectorGm,
   );
 
   @override

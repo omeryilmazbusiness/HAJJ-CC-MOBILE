@@ -33,6 +33,9 @@ Map<String, dynamic> _tokensPayload({bool passwordChangeRequired = false}) {
 Map<String, dynamic> _mePayload({
   String tenantSlug = 'emaar',
   String roleName = 'GPM',
+  int level = 1,
+  String scopeType = 'company',
+  List<String> permissions = const ['users.read'],
   bool passwordChangeRequired = false,
 }) {
   return {
@@ -49,11 +52,11 @@ Map<String, dynamic> _mePayload({
         'id': 'assign-1',
         'role_id': 'role-1',
         'role_name': roleName,
-        'level': 1,
-        'scope_type': 'company',
+        'level': level,
+        'scope_type': scopeType,
       },
     ],
-    'permissions': ['users.read'],
+    'permissions': permissions,
   };
 }
 
@@ -276,5 +279,80 @@ void main() {
       authController.dispose();
       localeController.dispose();
     });
+
+    for (final c in [
+      (role: 'Sector GM', level: 20, scope: 'sector', shows: 'GM · Arafat'),
+      (
+        role: 'Region Supervisor',
+        level: 30,
+        scope: 'region',
+        shows: 'Supervisor · Iraq',
+      ),
+    ]) {
+      testWidgets('backend sign-in as ${c.role} opens its mock interface', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(430, 932);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final mockHttp = MockClient((request) async {
+          if (request.url.path == '/api/v1/auth/login') {
+            return http.Response(
+              jsonEncode(_tokensPayload()),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/api/v1/me') {
+            return http.Response(
+              jsonEncode(
+                _mePayload(
+                  roleName: c.role,
+                  level: c.level,
+                  scopeType: c.scope,
+                  permissions: const ['task.read.subtree'],
+                ),
+              ),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('', 204);
+        });
+        final authController = AuthController(
+          apiClient: AuthApiClient(
+            config: _testConfig,
+            tokenStore: MemoryTokenStore(),
+            httpClient: mockHttp,
+          ),
+        );
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: HajjMobileApp(authController: authController),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.enterText(
+          find.byKey(const Key('login_identifier_field')),
+          'leader@emaar.sa',
+        );
+        await tester.enterText(
+          find.byKey(const Key('login_password_field')),
+          'Secret123!',
+        );
+        final submit = find.byKey(const Key('login_submit_button'));
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        for (var i = 0; i < 15; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text(c.shows), findsWidgets);
+        // No demo accounts when signing in against the backend.
+        expect(find.byKey(const Key('login_demo_supervisor')), findsNothing);
+        authController.dispose();
+      });
+    }
   });
 }
