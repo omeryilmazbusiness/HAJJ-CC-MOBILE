@@ -7,7 +7,8 @@ import '../../state/gm_controller.dart';
 import '../widgets/gm_scaffold_bg.dart';
 
 /// Team Member profile page matching Page 5 of the design PDF.
-/// Actions: Call, Message (quick mock sheet), Assign (reassign an existing GM task).
+/// Actions: Call and Message (quick mock sheet). No Assign: in the backend
+/// only GPM holds `task.assign`.
 class GmTeamMemberPage extends StatelessWidget {
   const GmTeamMemberPage({
     super.key,
@@ -48,143 +49,6 @@ class GmTeamMemberPage extends StatelessWidget {
     );
   }
 
-  /// Reassign an existing task from GM's scope to this team member.
-  /// Per GM rules: GM cannot create tasks from scratch, only assign/reassign existing tasks.
-  Future<void> _openAssignExistingTaskSheet(
-    BuildContext context,
-    GmTeamMember member,
-  ) async {
-    final s = GmStrings.of(localeController.locale);
-    final candidates = controller.tasks
-        .where(
-          (t) =>
-              t.assigneeId != member.id &&
-              t.status != GmTaskStatus.completed,
-        )
-        .toList();
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Directionality(
-          textDirection: localeController.textDirection,
-          child: Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(ctx).size.height * 0.72,
-            ),
-            decoration: const BoxDecoration(
-              color: Color(0xFF0A1424),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border(
-                top: BorderSide(color: Color(0x40F59E0B), width: 1),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 10),
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: GmColors.textDim,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 16, 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${s.assignExistingTaskTitle} → ${member.name}',
-                          style: const TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w700,
-                            color: GmColors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.of(ctx).pop(),
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          color: GmColors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(color: GmColors.divider, height: 1),
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.all(16),
-                    itemCount: candidates.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, idx) {
-                      final t = candidates[idx];
-                      return GmGlassCard(
-                        onTap: () {
-                          controller.reassignTaskToMember(
-                            taskId: t.id,
-                            memberId: member.id,
-                          );
-                          Navigator.of(ctx).pop();
-                          showGmToast(context, s.taskReassignedToast(member.name));
-                        },
-                        padding: const EdgeInsets.all(14),
-                        child: Row(
-                          children: [
-                            Icon(
-                              GmColors.programIcon(t.program),
-                              color: GmColors.programColor(t.program),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    s.isAr ? t.titleAr : t.title,
-                                    style: const TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: GmColors.textPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${t.campName} · ${t.assigneeName}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: GmColors.textMuted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Icon(
-                              Icons.person_add_alt_1_outlined,
-                              color: GmColors.amber,
-                              size: 20,
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -193,7 +57,7 @@ class GmTeamMemberPage extends StatelessWidget {
         final member = controller.memberById(memberId);
         if (member == null) return const Scaffold(body: SizedBox.shrink());
         final s = GmStrings.of(localeController.locale);
-        final memberTasks = controller.tasksForMember(member.id);
+        final memberTasks = controller.openTasksInScopeOf(member);
         final stars = member.starCount > 0 ? '${'★' * member.starCount} ' : '';
 
         return Directionality(
@@ -264,7 +128,7 @@ class GmTeamMemberPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 22),
 
-                    // 3 Quick Actions: Call | Message | Assign
+                    // Quick actions: Call | Message
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
@@ -280,13 +144,6 @@ class GmTeamMemberPage extends StatelessWidget {
                           color: GmColors.sky,
                           onTap: () => _openMessageSheet(context, member),
                         ),
-                        _ActionIconButton(
-                          icon: Icons.person_add_alt_1_outlined,
-                          label: s.actionAssign,
-                          color: GmColors.amber,
-                          onTap: () =>
-                              _openAssignExistingTaskSheet(context, member),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 18),
@@ -297,7 +154,7 @@ class GmTeamMemberPage extends StatelessWidget {
                     Row(
                       children: [
                         _StatColumn(
-                          value: '${member.openTasks}',
+                          value: '${memberTasks.length}',
                           label: s.openTasksLabel,
                           color: GmColors.sky,
                         ),
@@ -307,7 +164,7 @@ class GmTeamMemberPage extends StatelessWidget {
                           color: GmColors.divider,
                         ),
                         _StatColumn(
-                          value: '${member.overdueTasks}',
+                          value: '${controller.overdueTasksFor(member)}',
                           label: s.overdueLabel,
                           color: GmColors.coral,
                         ),
@@ -317,7 +174,7 @@ class GmTeamMemberPage extends StatelessWidget {
                           color: GmColors.divider,
                         ),
                         _StatColumn(
-                          value: '${member.issuesCount}',
+                          value: '${controller.openIssuesFor(member)}',
                           label: s.issuesLabel,
                           color: GmColors.amber,
                         ),

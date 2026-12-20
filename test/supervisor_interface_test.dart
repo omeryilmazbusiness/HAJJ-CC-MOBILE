@@ -75,7 +75,7 @@ void main() {
         // Tasks
         await tester.tap(find.byKey(const Key('gm_nav_1')));
         await _advance(tester);
-        expect(find.text('Iraq region · 14 open'), findsOneWidget);
+        expect(find.text('Iraq region · 13 open'), findsOneWidget);
         expect(find.text('Assigned to me · 3'), findsOneWidget);
         expect(find.text('My team · 10'), findsOneWidget);
         expect(find.text('Weekly region compliance report'), findsOneWidget);

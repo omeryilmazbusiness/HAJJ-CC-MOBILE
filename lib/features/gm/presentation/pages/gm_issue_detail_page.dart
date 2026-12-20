@@ -81,15 +81,11 @@ class GmIssueDetailPage extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         _IssueBadge(
-                          label: issue.severity == GmIssueSeverity.critical
-                              ? s.severityCritical.toUpperCase()
-                              : issue.severity == GmIssueSeverity.major
-                                  ? s.severityMajor.toUpperCase()
-                                  : s.severityMinor.toUpperCase(),
+                          label: s.severityLabel(issue.severity).toUpperCase(),
                           color: GmColors.severityColor(issue.severity),
                         ),
                         _IssueBadge(
-                          label: s.issueStatusLabel(issue.status),
+                          label: s.issueStateLabel(issue),
                           color: severityColor,
                         ),
                       ],
@@ -347,18 +343,35 @@ class GmIssueDetailPage extends StatelessWidget {
 
                     const SizedBox(height: 22),
 
-                    if (!issue.isResolved) ...[
+                    // Backend QMS flow: open → acknowledged → in_progress →
+                    // resolved (qms.issue.manage).
+                    if (!issue.isResolved && controller.canManageIssues) ...[
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
-                          key: const Key('issue_mark_resolved_button'),
+                          key: Key(
+                            issue.status == GmIssueStatus.open
+                                ? 'issue_acknowledge_button'
+                                : 'issue_mark_resolved_button',
+                          ),
                           onPressed: () {
-                            controller.resolveIssue(issueId: issue.id);
-                            showGmToast(context, s.issueResolvedToast);
+                            if (issue.status == GmIssueStatus.open) {
+                              controller.acknowledgeIssue(issue.id);
+                              showGmToast(context, s.issueAcknowledgedToast);
+                            } else {
+                              controller.resolveIssue(issueId: issue.id);
+                              showGmToast(context, s.issueResolvedToast);
+                            }
                           },
-                          icon: const Icon(Icons.check_circle_outline_rounded),
+                          icon: Icon(
+                            issue.status == GmIssueStatus.open
+                                ? Icons.task_alt_rounded
+                                : Icons.check_circle_outline_rounded,
+                          ),
                           label: Text(
-                            s.markResolved,
+                            issue.status == GmIssueStatus.open
+                                ? s.acknowledgeIssue
+                                : s.markResolved,
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           style: FilledButton.styleFrom(
@@ -519,7 +532,7 @@ class _EscalateIssueSheetState extends State<_EscalateIssueSheet> {
                     setState(() => _errorText = s.requiredLabel);
                     return;
                   }
-                  widget.controller.escalateIssueToGpm(
+                  widget.controller.escalateIssue(
                     issueId: widget.issueId,
                     reason: reason,
                   );

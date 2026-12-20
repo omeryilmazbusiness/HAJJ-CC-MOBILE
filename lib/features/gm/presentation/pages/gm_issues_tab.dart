@@ -7,7 +7,7 @@ import '../../state/gm_controller.dart';
 import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
 
-enum _IssueFilter { all, critical, major, minor, escalated }
+enum _IssueFilter { all, critical, high, normal, escalated }
 
 class GmIssuesTab extends StatefulWidget {
   const GmIssuesTab({
@@ -72,12 +72,12 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
           return i.severity == GmIssueSeverity.critical &&
               !i.isEscalated &&
               !i.isResolved;
-        case _IssueFilter.major:
-          return i.severity == GmIssueSeverity.major &&
+        case _IssueFilter.high:
+          return i.severity == GmIssueSeverity.high &&
               !i.isEscalated &&
               !i.isResolved;
-        case _IssueFilter.minor:
-          return i.severity == GmIssueSeverity.minor &&
+        case _IssueFilter.normal:
+          return _isNormalOrLow(i) &&
               !i.isEscalated &&
               !i.isResolved;
         case _IssueFilter.escalated:
@@ -156,18 +156,18 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
               !i.isResolved,
         )
         .length;
-    final countMajor = scope
+    final countHigh = scope
         .where(
           (i) =>
-              i.severity == GmIssueSeverity.major &&
+              i.severity == GmIssueSeverity.high &&
               !i.isEscalated &&
               !i.isResolved,
         )
         .length;
-    final countMinor = scope
+    final countNormal = scope
         .where(
           (i) =>
-              i.severity == GmIssueSeverity.minor &&
+              _isNormalOrLow(i) &&
               !i.isEscalated &&
               !i.isResolved,
         )
@@ -256,20 +256,20 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
               _IssueKpiDivider(),
               _IssueKpiCell(
                 icon: Icons.warning_amber_rounded,
-                count: countMajor,
-                label: s.severityMajor,
+                count: countHigh,
+                label: s.severityHigh,
                 color: GmColors.amber,
-                active: _filter == _IssueFilter.major,
-                onTap: () => setState(() => _filter = _IssueFilter.major),
+                active: _filter == _IssueFilter.high,
+                onTap: () => setState(() => _filter = _IssueFilter.high),
               ),
               _IssueKpiDivider(),
               _IssueKpiCell(
                 icon: Icons.warning_amber_rounded,
-                count: countMinor,
-                label: s.severityMinor,
+                count: countNormal,
+                label: s.severityNormalOrLow,
                 color: GmColors.sky,
-                active: _filter == _IssueFilter.minor,
-                onTap: () => setState(() => _filter = _IssueFilter.minor),
+                active: _filter == _IssueFilter.normal,
+                onTap: () => setState(() => _filter = _IssueFilter.normal),
               ),
               _IssueKpiDivider(),
               _IssueKpiCell(
@@ -327,7 +327,7 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
                 const SizedBox(width: 4),
                 ...GmRegion.values.map(
                   (r) => Padding(
-                    padding: const EdgeInsets.only(right: 4),
+                    padding: const EdgeInsetsDirectional.only(end: 4),
                     child: _RegionTab(
                       region: r,
                       label: s.regionName(r),
@@ -419,7 +419,7 @@ class _IssueCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  strings.issueStatusLabel(issue.status),
+                  strings.issueStateLabel(issue),
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
@@ -631,3 +631,6 @@ class _RegionTab extends StatelessWidget {
     );
   }
 }
+
+bool _isNormalOrLow(GmIssue i) =>
+    i.severity == GmIssueSeverity.normal || i.severity == GmIssueSeverity.low;

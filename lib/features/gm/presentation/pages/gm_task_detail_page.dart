@@ -35,33 +35,17 @@ class GmTaskDetailPage extends StatelessWidget {
       ),
     );
     if (evidence != null) {
-      controller.completeTaskWithEvidence(
-        taskId: task.id,
-        evidence: evidence,
-      );
+      controller.submitTaskForTest(taskId: task.id, evidence: evidence);
       if (context.mounted) {
         final s = GmStrings.of(localeController.locale);
-        showGmToast(
-          context,
-          task.requiresApproval
-              ? s.taskSubmittedApprovalToast
-              : s.taskCompletedToast,
-        );
+        showGmToast(context, s.taskSubmittedToast(task.verifierName));
       }
     }
   }
 
-  Future<void> _openSplitAssignSheet(BuildContext context, GmTask task) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _SplitAssignSheet(
-        taskId: task.id,
-        controller: controller,
-        localeController: localeController,
-      ),
-    );
+  void _verify(BuildContext context, GmTask task) {
+    controller.verifyTask(task.id);
+    showGmToast(context, GmStrings.of(localeController.locale).taskVerifiedToast);
   }
 
   @override
@@ -108,16 +92,10 @@ class GmTaskDetailPage extends StatelessWidget {
                             label: s.overdueTaskBadge,
                             color: GmColors.coral,
                           ),
-                        if (task.status == GmTaskStatus.pendingApproval)
-                          _BadgePill(
-                            label: s.pendingApprovalStatus,
-                            color: GmColors.purple,
-                          ),
-                        if (task.status == GmTaskStatus.completed)
-                          _BadgePill(
-                            label: s.completedStatus,
-                            color: GmColors.emerald,
-                          ),
+                        _BadgePill(
+                          label: s.taskStatusLabel(task.status),
+                          color: _statusColor(task.status),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -212,13 +190,13 @@ class GmTaskDetailPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
 
-                    // Governance metadata: Assigned by, Approver, Assignee, Photo required
+                    // Governance metadata: Assigned by (GPM), Verifier, Assignee, Photo required
                     GmGlassCard(
                       child: Column(
                         children: [
                           _MetaRow(label: s.assignedBy, value: task.assignedByName),
                           const Divider(color: GmColors.divider, height: 18),
-                          _MetaRow(label: s.approver, value: task.approverName),
+                          _MetaRow(label: s.verifier, value: task.verifierName),
                           const Divider(color: GmColors.divider, height: 18),
                           _MetaRow(label: s.assignee, value: task.assigneeName),
                           const Divider(color: GmColors.divider, height: 18),
@@ -258,10 +236,12 @@ class GmTaskDetailPage extends StatelessWidget {
                               value: item.checked,
                               activeColor: GmColors.emerald,
                               checkColor: const Color(0xFF04111F),
-                              onChanged: (_) => controller.toggleChecklistItem(
-                                task.id,
-                                item.id,
-                              ),
+                              onChanged: controller.canEditChecklist(task)
+                                  ? (_) => controller.toggleChecklistItem(
+                                      task.id,
+                                      item.id,
+                                    )
+                                  : null,
                               title: Text(
                                 s.isAr ? item.titleAr : item.title,
                                 style: TextStyle(
@@ -356,81 +336,12 @@ class GmTaskDetailPage extends StatelessWidget {
                       ),
                     ],
 
-                    // Split assignments history
-                    if (task.splitAssignments.isNotEmpty) ...[
-                      const SizedBox(height: 18),
-                      Text(
-                        s.splitHistory,
-                        style: const TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w700,
-                          color: GmColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      ...task.splitAssignments.map(
-                        (sp) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: GmGlassCard(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 6,
-                                  children: sp.memberIds.map((id) {
-                                    final m = controller.memberById(id);
-                                    return _BadgePill(
-                                      label: m?.name ?? id,
-                                      color: GmColors.sky,
-                                    );
-                                  }).toList(),
-                                ),
-                                if (sp.note.isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    sp.note,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: GmColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-
                     const SizedBox(height: 22),
 
-                    // Primary Action: Complete with Photo Evidence (or pending status banner)
-                    if (task.status == GmTaskStatus.pendingApproval)
-                      GmGlassCard(
-                        borderColor: GmColors.purple.withValues(alpha: 0.5),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.hourglass_top_rounded,
-                              color: GmColors.purple,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                s.pendingApprovalStatus,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: GmColors.purple,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    else if (task.status != GmTaskStatus.completed)
+                    // Primary action, by what the backend allows this viewer:
+                    // the assignee submits for test with photo evidence; a
+                    // holder of task.verify verifies the team's RTT tasks.
+                    if (controller.canSubmitForTest(task))
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
@@ -450,33 +361,52 @@ class GmTaskDetailPage extends StatelessWidget {
                             ),
                           ),
                         ),
-                      ),
-
-                    const SizedBox(height: 10),
-
-                    // Secondary Action: Split & Assign within GM subtree
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        key: const Key('task_split_assign_button'),
-                        onPressed: () => _openSplitAssignSheet(context, task),
-                        icon: const Icon(Icons.call_split_rounded, size: 19),
-                        label: Text(
-                          s.splitAndAssign,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: GmColors.amber,
-                          side: BorderSide(
-                            color: GmColors.amber.withValues(alpha: 0.45),
+                      )
+                    else if (controller.canVerify(task))
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          key: const Key('task_verify_button'),
+                          onPressed: () => _verify(context, task),
+                          icon: const Icon(Icons.verified_outlined),
+                          label: Text(
+                            s.verifyTask,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: GmColors.emerald,
+                            foregroundColor: const Color(0xFF04111F),
+                            padding: const EdgeInsets.symmetric(vertical: 15),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
                         ),
+                      )
+                    else if (task.status == GmTaskStatus.readyToTest)
+                      _StatusBanner(
+                        icon: Icons.hourglass_top_rounded,
+                        color: GmColors.purple,
+                        text: s.awaitingVerification(task.verifierName),
+                      )
+                    else if (task.isClosed)
+                      _StatusBanner(
+                        icon: task.status == GmTaskStatus.done
+                            ? Icons.check_circle_outline_rounded
+                            : Icons.block_rounded,
+                        color: task.status == GmTaskStatus.done
+                            ? GmColors.emerald
+                            : GmColors.textMuted,
+                        text: task.status == GmTaskStatus.done
+                            ? s.completedStatus
+                            : s.cancelledStatus,
+                      )
+                    else
+                      _StatusBanner(
+                        icon: Icons.info_outline_rounded,
+                        color: GmColors.textSecondary,
+                        text: s.onlyAssigneeSubmits,
                       ),
-                    ),
 
                     if (assigneeMember != null) ...[
                       const SizedBox(height: 10),
@@ -486,7 +416,7 @@ class GmTaskDetailPage extends StatelessWidget {
                           onPressed: () => onOpenMember(assigneeMember),
                           icon: const Icon(Icons.person_outline_rounded, size: 19),
                           label: Text(
-                            '${s.reassignViaTeam} (${assigneeMember.name})',
+                            '${s.viewMember} (${assigneeMember.name})',
                           ),
                           style: TextButton.styleFrom(
                             foregroundColor: GmColors.textSecondary,
@@ -502,229 +432,6 @@ class GmTaskDetailPage extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _SplitAssignSheet extends StatefulWidget {
-  const _SplitAssignSheet({
-    required this.taskId,
-    required this.controller,
-    required this.localeController,
-  });
-
-  final String taskId;
-  final GmController controller;
-  final LocaleController localeController;
-
-  @override
-  State<_SplitAssignSheet> createState() => _SplitAssignSheetState();
-}
-
-class _SplitAssignSheetState extends State<_SplitAssignSheet> {
-  final Set<String> _selectedIds = <String>{};
-  final TextEditingController _noteController = TextEditingController();
-
-  @override
-  void dispose() {
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = GmStrings.of(widget.localeController.locale);
-    return Directionality(
-      textDirection: widget.localeController.textDirection,
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-        ),
-        child: Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.82,
-          ),
-          decoration: const BoxDecoration(
-            color: Color(0xFF0A1424),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(
-              top: BorderSide(color: Color(0x3838BDF8), width: 1),
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: GmColors.textDim,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 16, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        s.splitModalTitle,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: GmColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        color: GmColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: GmColors.amber.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: GmColors.amber.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.info_outline_rounded,
-                        color: GmColors.amber,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          s.splitResponsibilityNote,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: GmColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: widget.controller.team.length,
-                  itemBuilder: (_, idx) {
-                    final m = widget.controller.team[idx];
-                    final checked = _selectedIds.contains(m.id);
-                    return Material(
-                      type: MaterialType.transparency,
-                      child: CheckboxListTile(
-                        value: checked,
-                        activeColor: GmColors.sky,
-                        checkColor: const Color(0xFF04111F),
-                        contentPadding:
-                            const EdgeInsets.symmetric(horizontal: 6),
-                        onChanged: (v) {
-                          setState(() {
-                            if (v == true) {
-                              _selectedIds.add(m.id);
-                            } else {
-                              _selectedIds.remove(m.id);
-                            }
-                          });
-                        },
-                        title: Text(
-                          m.name,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                            color: GmColors.textPrimary,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${s.roleSingle(m.role)} · ${m.assignmentLabel}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: GmColors.textMuted,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                child: Column(
-                  children: [
-                    TextField(
-                      controller: _noteController,
-                      maxLines: 2,
-                      style: const TextStyle(
-                        color: GmColors.textPrimary,
-                        fontSize: 13.5,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: s.splitNoteHint,
-                        hintStyle: const TextStyle(color: GmColors.textMuted),
-                        filled: true,
-                        fillColor: const Color(0xFF101C30),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide:
-                              const BorderSide(color: GmColors.cardBorder),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _selectedIds.isEmpty
-                            ? null
-                            : () {
-                                widget.controller.splitAndAssignTask(
-                                  taskId: widget.taskId,
-                                  memberIds: _selectedIds.toList(),
-                                  note: _noteController.text,
-                                );
-                                final count = _selectedIds.length;
-                                Navigator.of(context).pop();
-                                showGmToast(context, s.taskSplitToast(count));
-                              },
-                        style: FilledButton.styleFrom(
-                          backgroundColor: GmColors.sky,
-                          foregroundColor: const Color(0xFF04111F),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: Text(
-                          '${s.confirmSplit} (${_selectedIds.length})',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -792,6 +499,56 @@ class _MetaRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+Color _statusColor(GmTaskStatus status) {
+  switch (status) {
+    case GmTaskStatus.open:
+      return GmColors.sky;
+    case GmTaskStatus.inProgress:
+      return GmColors.amber;
+    case GmTaskStatus.readyToTest:
+      return GmColors.purple;
+    case GmTaskStatus.done:
+      return GmColors.emerald;
+    case GmTaskStatus.cancelled:
+      return GmColors.textMuted;
+  }
+}
+
+class _StatusBanner extends StatelessWidget {
+  const _StatusBanner({
+    required this.icon,
+    required this.color,
+    required this.text,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return GmGlassCard(
+      borderColor: color.withValues(alpha: 0.5),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

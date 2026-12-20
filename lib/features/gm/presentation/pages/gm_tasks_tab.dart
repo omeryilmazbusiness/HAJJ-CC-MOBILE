@@ -7,7 +7,7 @@ import '../../state/gm_controller.dart';
 import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
 
-enum _TaskFilter { all, active, blocked, overdue, rtt }
+enum _TaskFilter { all, active, overdue, rtt, done }
 
 class GmTasksTab extends StatefulWidget {
   const GmTasksTab({
@@ -45,14 +45,13 @@ class _GmTasksTabState extends State<GmTasksTab> {
         case _TaskFilter.all:
           return true;
         case _TaskFilter.active:
-          return t.status == GmTaskStatus.active ||
-              t.status == GmTaskStatus.pendingApproval;
-        case _TaskFilter.blocked:
-          return t.status == GmTaskStatus.blocked;
+          return t.isActive;
         case _TaskFilter.overdue:
-          return t.status == GmTaskStatus.overdue;
+          return t.isOverdue;
         case _TaskFilter.rtt:
-          return t.status == GmTaskStatus.rtt;
+          return t.status == GmTaskStatus.readyToTest;
+        case _TaskFilter.done:
+          return t.status == GmTaskStatus.done;
       }
     }).toList();
   }
@@ -67,18 +66,11 @@ class _GmTasksTabState extends State<GmTasksTab> {
 
     final scope = _scopeTasks;
     final countAll = scope.length;
-    final countActive = scope
-        .where(
-          (t) =>
-              t.status == GmTaskStatus.active ||
-              t.status == GmTaskStatus.pendingApproval,
-        )
-        .length;
-    final countBlocked =
-        scope.where((t) => t.status == GmTaskStatus.blocked).length;
-    final countOverdue =
-        scope.where((t) => t.status == GmTaskStatus.overdue).length;
-    final countRtt = scope.where((t) => t.status == GmTaskStatus.rtt).length;
+    final countActive = scope.where((t) => t.isActive).length;
+    final countOverdue = scope.where((t) => t.isOverdue).length;
+    final countRtt =
+        scope.where((t) => t.status == GmTaskStatus.readyToTest).length;
+    final countDone = scope.where((t) => t.status == GmTaskStatus.done).length;
 
     final visibleTasks = _filteredTasks;
 
@@ -160,16 +152,6 @@ class _GmTasksTabState extends State<GmTasksTab> {
               ),
               _KpiDivider(),
               _KpiCell(
-                icon: Icons.warning_amber_rounded,
-                count: countBlocked,
-                label: s.filterBlocked,
-                color: GmColors.amber,
-                active: _statusFilter == _TaskFilter.blocked,
-                onTap: () =>
-                    setState(() => _statusFilter = _TaskFilter.blocked),
-              ),
-              _KpiDivider(),
-              _KpiCell(
                 icon: Icons.access_time_rounded,
                 count: countOverdue,
                 label: s.filterOverdue,
@@ -186,6 +168,15 @@ class _GmTasksTabState extends State<GmTasksTab> {
                 color: GmColors.purple,
                 active: _statusFilter == _TaskFilter.rtt,
                 onTap: () => setState(() => _statusFilter = _TaskFilter.rtt),
+              ),
+              _KpiDivider(),
+              _KpiCell(
+                icon: Icons.check_circle_outline_rounded,
+                count: countDone,
+                label: s.filterDone,
+                color: GmColors.emerald,
+                active: _statusFilter == _TaskFilter.done,
+                onTap: () => setState(() => _statusFilter = _TaskFilter.done),
               ),
             ],
           ),
@@ -296,8 +287,8 @@ class _TaskCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final programColor = GmColors.programColor(task.program);
     final isOverdue = task.isOverdue;
-    final isPendingApproval = task.status == GmTaskStatus.pendingApproval;
-    final isCompleted = task.status == GmTaskStatus.completed;
+    final isRtt = task.status == GmTaskStatus.readyToTest;
+    final isClosed = task.isClosed;
 
     return GmGlassCard(
       onTap: onTap,
@@ -340,22 +331,24 @@ class _TaskCard extends StatelessWidget {
                           color: GmColors.coral,
                         ),
                       ),
-                    if (isPendingApproval)
+                    if (isRtt)
                       Text(
-                        strings.pendingApprovalStatus,
+                        strings.taskStatusLabel(task.status).toUpperCase(),
                         style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: GmColors.purple,
                         ),
                       ),
-                    if (isCompleted)
+                    if (isClosed)
                       Text(
-                        strings.completedStatus.toUpperCase(),
-                        style: const TextStyle(
+                        strings.taskStatusLabel(task.status).toUpperCase(),
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: GmColors.emerald,
+                          color: task.status == GmTaskStatus.done
+                              ? GmColors.emerald
+                              : GmColors.textMuted,
                         ),
                       ),
                   ],

@@ -12,8 +12,12 @@ import 'gm_motion.dart';
 
 /// Shows a toast/snackbar notification above the floating nav bar,
 /// immediately removing any existing one.
-void showGmToast(BuildContext context, String message) {
-  final messenger = ScaffoldMessenger.of(context);
+void showGmToast(BuildContext context, String message) =>
+    showGmToastOn(ScaffoldMessenger.of(context), message);
+
+/// [showGmToast] on a messenger captured earlier, e.g. before closing the
+/// sheet whose context would otherwise be gone.
+void showGmToastOn(ScaffoldMessengerState messenger, String message) {
   messenger
     ..removeCurrentSnackBar()
     ..clearSnackBars()
@@ -87,10 +91,12 @@ class GmColors {
     switch (severity) {
       case GmIssueSeverity.critical:
         return coral;
-      case GmIssueSeverity.major:
+      case GmIssueSeverity.high:
         return amber;
-      case GmIssueSeverity.minor:
+      case GmIssueSeverity.normal:
         return sky;
+      case GmIssueSeverity.low:
+        return textMuted;
     }
   }
 }
@@ -760,7 +766,7 @@ class _GmFloatingNavBarState extends State<GmFloatingNavBar>
   double _from = 0;
   double _to = 0;
   bool _pressed = false;
-  double? _dragPos; // visual position while dragging (in item units)
+  double? _dragPos; // logical position while dragging (in item units)
 
   @override
   void initState() {
@@ -826,23 +832,26 @@ class _GmFloatingNavBarState extends State<GmFloatingNavBar>
           final innerW = box.maxWidth - _pad * 2;
           final itemW = innerW / _count;
 
-          double visualOf(int logical) =>
-              (rtl ? _count - 1 - logical : logical).toDouble();
+          // Logical tab position <-> position from the left edge: tabs run
+          // right to left in Arabic. The mapping is its own inverse.
+          double visualOf(double pos) => rtl ? _count - 1 - pos : pos;
 
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onHorizontalDragStart: (d) {
-              final x = (d.localPosition.dx - _pad) / itemW - 0.5;
+              final x = ((d.localPosition.dx - _pad) / itemW - 0.5)
+                  .clamp(0.0, _count - 1.0);
               setState(() {
                 _pressed = true;
-                _dragPos = x.clamp(0.0, _count - 1.0);
+                _dragPos = visualOf(x);
               });
             },
             onHorizontalDragUpdate: (d) {
               final x = ((d.localPosition.dx - _pad) / itemW - 0.5)
                   .clamp(0.0, _count - 1.0);
-              setState(() => _dragPos = x);
-              _select(_logical(x.round(), rtl));
+              final logical = visualOf(x);
+              setState(() => _dragPos = logical);
+              _select(logical.round());
             },
             onHorizontalDragEnd: (_) {
               final end = (_dragPos ?? 0).roundToDouble();
@@ -907,7 +916,8 @@ class _GmFloatingNavBarState extends State<GmFloatingNavBar>
                                   ? 1.12
                                   : 1 + 0.26 * math.sin(math.pi * p);
                               final w = itemW * stretch;
-                              final left = pos * itemW - (w - itemW) / 2;
+                              final left =
+                                  visualOf(pos) * itemW - (w - itemW) / 2;
                               return Stack(
                                 clipBehavior: Clip.none,
                                 children: [
@@ -930,6 +940,8 @@ class _GmFloatingNavBarState extends State<GmFloatingNavBar>
                           ),
                         ),
                         Row(
+                          // Slots are laid out left to right by visual index.
+                          textDirection: TextDirection.ltr,
                           children: List.generate(_count, (v) {
                             final idx = _logical(v, rtl);
                             final item = items[idx];

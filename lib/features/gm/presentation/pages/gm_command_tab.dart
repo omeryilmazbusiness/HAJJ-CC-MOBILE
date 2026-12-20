@@ -104,7 +104,7 @@ class _GmCommandTabState extends State<GmCommandTab> {
           switchInCurve: Curves.easeOutCubic,
           transitionBuilder: (child, anim) => SizeTransition(
             sizeFactor: anim,
-            axisAlignment: -1,
+            alignment: Alignment.topCenter,
             child: FadeTransition(opacity: anim, child: child),
           ),
           child: newest == null
@@ -586,7 +586,7 @@ class _GmCommandTabState extends State<GmCommandTab> {
                               onPressed: () =>
                                   widget.onSelectRegion(item.region),
                               child: Text(
-                                s.isAr ? 'عرض القطاع' : 'View region',
+                                s.isAr ? 'عرض المنطقة' : 'View region',
                                 style: const TextStyle(
                                     color: GmColors.sky,
                                     fontWeight: FontWeight.w700),
