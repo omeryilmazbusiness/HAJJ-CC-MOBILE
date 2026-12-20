@@ -356,4 +356,62 @@ void main() {
       expect(controller.issueById(result!.id), isNotNull);
     });
   });
+
+  group('layout on small phones and in Arabic', () {
+    for (final role in [MockDemoRole.campManager, MockDemoRole.amir]) {
+      for (final ar in [false, true]) {
+        testWidgets('${role.name} renders every tab at 360x640'
+            '${ar ? ' in Arabic' : ''}', (tester) async {
+          tester.view.physicalSize = const Size(360, 640);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final locale = LocaleController();
+          if (ar) locale.setLocale(AppLocale.ar);
+          await tester.pumpWidget(
+            MediaQuery(
+              data: const MediaQueryData(disableAnimations: true),
+              child: HajjMobileApp(
+                useMockGm: true,
+                initialMockRole: role,
+                localeController: locale,
+              ),
+            ),
+          );
+          await _advance(tester);
+          final tabs = role == MockDemoRole.amir ? 3 : 5;
+          for (var i = 0; i < tabs; i++) {
+            await tester.tap(find.byKey(Key('gm_nav_$i')));
+            await _advance(tester, 8);
+            expect(tester.takeException(), isNull, reason: 'tab $i');
+          }
+          if (ar) {
+            expect(
+              find.byWidgetPredicate(
+                (w) =>
+                    w is Directionality && w.textDirection == TextDirection.rtl,
+              ),
+              findsWidgets,
+            );
+          }
+          await _advance(tester);
+        });
+      }
+    }
+
+    testWidgets('Amir opens the report form from the shell and goes back', (
+      tester,
+    ) async {
+      await _pumpApp(tester, MockDemoRole.amir);
+      await tester.tap(find.byKey(const Key('gm_nav_1')));
+      await _advance(tester);
+      await tester.tap(find.byKey(const Key('amir_report_issue_button')));
+      await _advance(tester);
+      expect(find.text('New report'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await _advance(tester);
+      expect(find.text('My reports'), findsOneWidget);
+    });
+  });
 }

@@ -165,10 +165,7 @@ void main() {
         return http.Response(
           jsonEncode({'code': 'rate_limited', 'message': 'Slow down'}),
           429,
-          headers: {
-            'content-type': 'application/json',
-            'retry-after': '42',
-          },
+          headers: {'content-type': 'application/json', 'retry-after': '42'},
         );
       });
 
@@ -194,7 +191,9 @@ void main() {
   });
 
   group('LoginPage widget', () {
-    testWidgets('validates empty fields, toggles EN/AR, and signs in', (tester) async {
+    testWidgets('validates empty fields, toggles EN/AR, and signs in', (
+      tester,
+    ) async {
       final mockHttp = MockClient((request) async {
         if (request.url.path == '/api/v1/auth/login') {
           return http.Response(
@@ -288,6 +287,13 @@ void main() {
         scope: 'region',
         shows: 'Supervisor · Iraq',
       ),
+      (
+        role: 'Camp Manager',
+        level: 40,
+        scope: 'camp',
+        shows: 'Camp Manager · Camp 3',
+      ),
+      (role: 'Amir', level: 50, scope: 'block', shows: 'My tasks'),
     ]) {
       testWidgets('backend sign-in as ${c.role} opens its mock interface', (
         tester,
