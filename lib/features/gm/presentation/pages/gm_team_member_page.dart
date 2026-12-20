@@ -222,6 +222,7 @@ class GmTeamMemberPage extends StatelessWidget {
                         showOnlineDot: true,
                         online: member.online,
                         showGlowRing: true,
+                        photo: gmPhotoFor(member.name),
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -232,7 +233,7 @@ class GmTeamMemberPage extends StatelessWidget {
                         member.name,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          fontSize: 27,
+                          fontSize: 25,
                           fontWeight: FontWeight.w700,
                           color: GmColors.textPrimary,
                           letterSpacing: -0.4,

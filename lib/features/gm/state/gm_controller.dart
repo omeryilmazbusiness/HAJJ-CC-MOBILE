@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/gm_mock_data.dart';
 import '../models/gm_models.dart';
 
-/// In-memory mock state controller for the Sector GM (Arafat) mobile experience.
+/// In-memory mock state controller for the field-leader mobile experience
+/// (Sector GM by default; Region Supervisor via its own [GmScenario]).
 ///
 /// Strictly enforces GM permissions:
 /// - Read & manage tasks in GM subtree (`task.read.subtree`, `task.verify`, `task.submit_test`)
@@ -13,11 +14,14 @@ import '../models/gm_models.dart';
 /// - Read-only GPM announcements (cannot create or publish)
 /// - Cannot create tasks, issues, users, or alter sector/camp/SLA settings
 class GmController extends ChangeNotifier {
-  GmController()
-    : _tasks = List.of(GmMockData.initialTasks()),
-      _issues = List.of(GmMockData.initialIssues()),
-      _team = List.of(GmMockData.initialTeam()),
-      _announcements = List.of(GmMockData.initialAnnouncements());
+  GmController({GmScenario scenario = GmMockData.scenario})
+    : _scenario = scenario,
+      _tasks = List.of(scenario.tasks()),
+      _issues = List.of(scenario.issues()),
+      _team = List.of(scenario.team()),
+      _announcements = List.of(scenario.announcements());
+
+  final GmScenario _scenario;
 
   final List<GmTask> _tasks;
   final List<GmIssue> _issues;
@@ -25,6 +29,9 @@ class GmController extends ChangeNotifier {
   final List<GmAnnouncement> _announcements;
   GmNotificationPrefs _notificationPrefs = const GmNotificationPrefs();
   String _selectedChartRange = 'all_time';
+
+  GmScenario get scenario => _scenario;
+  GmViewerProfile get viewer => _scenario.viewer;
 
   List<GmTask> get tasks => List.unmodifiable(_tasks);
   List<GmIssue> get issues => List.unmodifiable(_issues);
@@ -45,12 +52,12 @@ class GmController extends ChangeNotifier {
       _issues.where((i) => !i.isResolved).length;
 
   int get totalOpenTasksCount =>
-      GmMockData.totalSectorOpenTasks -
+      _scenario.totalOpenTasks -
       _tasks.where((t) => t.status == GmTaskStatus.completed).length;
 
   Map<GmProgram, int> get currentProgramStats =>
-      GmMockData.rangeProgramStats[_selectedChartRange] ??
-      GmMockData.rangeProgramStats['all_time']!;
+      _scenario.rangeProgramStats[_selectedChartRange] ??
+      _scenario.rangeProgramStats['all_time']!;
 
   GmTask? taskById(String id) {
     for (final t in _tasks) {
@@ -88,6 +95,14 @@ class GmController extends ChangeNotifier {
     final nextIdx = (order.indexOf(_selectedChartRange) + 1) % order.length;
     _selectedChartRange = order[nextIdx];
     notifyListeners();
+  }
+
+  void markAnnouncementRead(String id) {
+    final i = _announcements.indexWhere((a) => a.id == id);
+    if (i >= 0 && !_announcements[i].read) {
+      _announcements[i] = _announcements[i].copyWith(read: true);
+      notifyListeners();
+    }
   }
 
   void markAllAnnouncementsRead() {

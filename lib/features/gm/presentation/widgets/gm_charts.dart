@@ -56,9 +56,9 @@ class GmCompletionRing extends StatelessWidget {
               Text(
                 completedLabel,
                 style: const TextStyle(
-                  fontSize: 9.5,
+                  fontSize: 8.5,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 1.1,
+                  letterSpacing: 0.3,
                   color: GmColors.sky,
                 ),
               ),

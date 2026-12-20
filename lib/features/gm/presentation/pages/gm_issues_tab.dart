@@ -4,6 +4,7 @@ import '../../../../core/i18n/app_locale.dart';
 import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
+import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
 
 enum _IssueFilter { all, critical, major, minor, escalated }
@@ -35,6 +36,9 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
   _IssueFilter _filter = _IssueFilter.all;
   GmRegion? _regionFilter;
 
+  /// Region Supervisor only: filter by camp within the single region.
+  String? _campFilter;
+
   @override
   void initState() {
     super.initState();
@@ -60,6 +64,7 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
   List<GmIssue> get _filteredIssues {
     return _scopeIssues.where((i) {
       if (_regionFilter != null && i.region != _regionFilter) return false;
+      if (_campFilter != null && i.campName != _campFilter) return false;
       switch (_filter) {
         case _IssueFilter.all:
           return true;
@@ -81,9 +86,61 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
     }).toList();
   }
 
+  /// Camps that have issues in the current scope, in camp-number order.
+  List<String> get _scopeCamps {
+    final camps = _scopeIssues.map((i) => i.campName).toSet().toList();
+    int numberOf(String c) =>
+        int.tryParse(RegExp(r'\d+').firstMatch(c)?.group(0) ?? '') ?? 0;
+    camps.sort((a, b) => numberOf(a).compareTo(numberOf(b)));
+    return camps;
+  }
+
+  /// Region Supervisor: the single region as a header, then camp tabs.
+  Widget _campFilterStrip(GmStrings s, GmRegion region) {
+    final camps = _scopeCamps;
+    final selected = camps.contains(_campFilter) ? _campFilter : null;
+    return GmGlassCard(
+      key: const Key('issues_camp_filter'),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      borderRadius: 16,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _RegionTab(region: region, label: s.regionName(region), active: true),
+          const Divider(color: GmColors.divider, height: 1),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _RegionTab(
+                  label: s.allCamps,
+                  active: selected == null,
+                  onTap: () => setState(() => _campFilter = null),
+                ),
+                for (final camp in camps)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 4),
+                    child: _RegionTab(
+                      label: s.isAr ? camp.replaceFirst('Camp', 'المخيم') : camp,
+                      active: selected == camp,
+                      onTap: () => setState(() => _campFilter = camp),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final s = GmStrings.of(widget.localeController.locale);
+    final s = GmStrings.of(
+      widget.localeController.locale,
+      upline: widget.controller.viewer.reportsToRole,
+    );
+    final singleRegion = widget.controller.viewer.singleRegion;
     final myCount =
         widget.controller.issues.where((i) => i.assignedToMe).length;
     final teamCount =
@@ -121,8 +178,8 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
     final visibleIssues = _filteredIssues;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
-      children: [
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 128),
+      children: gmStagger([
         GmTopBar(
           localeController: widget.localeController,
           unreadAnnouncements: widget.controller.unreadAnnouncementsCount,
@@ -147,7 +204,12 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    s.issuesSubtitle(widget.controller.totalOpenIssuesInScope),
+                    s.issuesSubtitle(
+                      s.isAr
+                          ? widget.controller.viewer.issuesScopeLabelAr
+                          : widget.controller.viewer.issuesScopeLabel,
+                      widget.controller.totalOpenIssuesInScope,
+                    ),
                     style: const TextStyle(
                       fontSize: 13.5,
                       color: GmColors.textMuted,
@@ -157,7 +219,7 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: EdgeInsets.zero,
               child: GmHeaderActions(
                 localeController: widget.localeController,
                 unreadAnnouncements: widget.controller.unreadAnnouncementsCount,
@@ -245,8 +307,12 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
         const Divider(color: GmColors.divider, height: 1),
         const SizedBox(height: 12),
 
-        // Region filter bar inside rounded glass strip
-        GmGlassCard(
+        // Region filter bar inside rounded glass strip; a single-region
+        // Region Supervisor filters by camp instead.
+        if (singleRegion != null)
+          _campFilterStrip(s, singleRegion)
+        else
+          GmGlassCard(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           borderRadius: 16,
           child: SingleChildScrollView(
@@ -300,7 +366,7 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
               ),
             ),
           ),
-      ],
+      ]),
     );
   }
 }
@@ -327,9 +393,6 @@ class _IssueCard extends StatelessWidget {
     return GmGlassCard(
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
-      borderColor: issue.severity == GmIssueSeverity.critical && !issue.isResolved
-          ? GmColors.coral.withValues(alpha: 0.30)
-          : GmColors.cardBorder,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -348,7 +411,7 @@ class _IssueCard extends StatelessWidget {
                 Text(
                   strings.isAr ? issue.titleAr : issue.title,
                   style: const TextStyle(
-                    fontSize: 16.5,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w700,
                     color: GmColors.textPrimary,
                     height: 1.25,
@@ -517,13 +580,13 @@ class _RegionTab extends StatelessWidget {
   const _RegionTab({
     required this.label,
     required this.active,
-    required this.onTap,
+    this.onTap,
     this.region,
   });
 
   final String label;
   final bool active;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final GmRegion? region;
 
   @override

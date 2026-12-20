@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/i18n/app_locale.dart';
-import '../../data/gm_mock_data.dart';
 import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
+import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
 
 class GmTeamTab extends StatefulWidget {
@@ -56,10 +56,13 @@ class _GmTeamTabState extends State<GmTeamTab> {
   Widget build(BuildContext context) {
     final s = GmStrings.of(widget.localeController.locale);
     final members = _filtered(s);
+    final viewer = widget.controller.viewer;
+    final hasSupervisors =
+        widget.controller.team.any((m) => m.role == GmTeamRole.supervisor);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
-      children: [
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 128),
+      children: gmStagger([
         GmTopBar(
           localeController: widget.localeController,
           unreadAnnouncements: widget.controller.unreadAnnouncementsCount,
@@ -84,9 +87,12 @@ class _GmTeamTabState extends State<GmTeamTab> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    s.teamSubtitle(widget.controller.team.length),
+                    s.teamSubtitle(
+                      widget.controller.team.length,
+                      s.isAr ? viewer.scopeLabelAr : viewer.scopeLabel,
+                    ),
                     style: const TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 12,
                       color: GmColors.textMuted,
                     ),
                   ),
@@ -94,7 +100,7 @@ class _GmTeamTabState extends State<GmTeamTab> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: EdgeInsets.zero,
               child: GmHeaderActions(
                 localeController: widget.localeController,
                 unreadAnnouncements: widget.controller.unreadAnnouncementsCount,
@@ -109,19 +115,21 @@ class _GmTeamTabState extends State<GmTeamTab> {
         InkWell(
           onTap: () => _mockCall(
             context,
-            GmMockData.gpmName,
-            GmMockData.gpmPhone,
+            viewer.reportsToName,
+            viewer.reportsToPhone,
           ),
           borderRadius: BorderRadius.circular(14),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               children: [
-                const GmAvatar(
-                  initials: 'AQ',
+                GmAvatar(
+                  initials: viewer.reportsToInitials,
                   accent: GmColors.purple,
-                  size: 46,
+                  size: 40,
                   showGlowRing: true,
+                  ringColor: GmColors.purple,
+                  photo: viewer.reportsToPhoto,
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -129,34 +137,22 @@ class _GmTeamTabState extends State<GmTeamTab> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        s.reportsToGpm,
+                        s.reportsToRole(viewer.reportsToRole),
                         style: const TextStyle(
                           fontSize: 12.5,
                           color: GmColors.textMuted,
                         ),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
-                        GmMockData.gpmName,
-                        style: TextStyle(
-                          fontSize: 16.5,
+                      Text(
+                        viewer.reportsToName,
+                        style: const TextStyle(
+                          fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: GmColors.textPrimary,
                         ),
                       ),
                     ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => _mockCall(
-                    context,
-                    GmMockData.gpmName,
-                    GmMockData.gpmPhone,
-                  ),
-                  icon: const Icon(
-                    Icons.phone_outlined,
-                    color: GmColors.sky,
-                    size: 21,
                   ),
                 ),
               ],
@@ -203,11 +199,13 @@ class _GmTeamTabState extends State<GmTeamTab> {
               active: _roleFilter == null,
               onTap: () => setState(() => _roleFilter = null),
             ),
-            _RoleFilterTab(
-              label: s.roleSupervisors,
-              active: _roleFilter == GmTeamRole.supervisor,
-              onTap: () => setState(() => _roleFilter = GmTeamRole.supervisor),
-            ),
+            if (hasSupervisors)
+              _RoleFilterTab(
+                label: s.roleSupervisors,
+                active: _roleFilter == GmTeamRole.supervisor,
+                onTap: () =>
+                    setState(() => _roleFilter = GmTeamRole.supervisor),
+              ),
             _RoleFilterTab(
               label: s.roleCampMgrs,
               active: _roleFilter == GmTeamRole.campManager,
@@ -233,15 +231,16 @@ class _GmTeamTabState extends State<GmTeamTab> {
                 onTap: () => widget.onOpenMember(m),
                 borderRadius: BorderRadius.circular(14),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Row(
                     children: [
                       GmAvatar(
                         initials: m.initials,
                         accent: m.avatarAccent,
-                        size: 52,
+                        size: 46,
                         showOnlineDot: true,
                         online: m.online,
+                        photo: gmPhotoFor(m.name),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -251,8 +250,8 @@ class _GmTeamTabState extends State<GmTeamTab> {
                             Text(
                               m.name,
                               style: const TextStyle(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
                                 color: GmColors.textPrimary,
                               ),
                             ),
@@ -311,7 +310,7 @@ class _GmTeamTabState extends State<GmTeamTab> {
             ],
           );
         }),
-      ],
+      ]),
     );
   }
 }

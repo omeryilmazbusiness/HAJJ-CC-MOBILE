@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/i18n/app_locale.dart';
-import '../../data/gm_mock_data.dart';
 import '../../i18n/gm_strings.dart';
 import '../../state/gm_controller.dart';
 import '../widgets/gm_scaffold_bg.dart';
@@ -25,10 +24,11 @@ class GmSettingsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = GmStrings.of(localeController.locale);
+    final viewer = controller.viewer;
     final prefs = controller.notificationPrefs;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 128),
       children: [
         GmTopBar(
           localeController: localeController,
@@ -64,7 +64,7 @@ class GmSettingsTab extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: EdgeInsets.zero,
               child: GmHeaderActions(
                 localeController: localeController,
                 unreadAnnouncements: controller.unreadAnnouncementsCount,
@@ -76,41 +76,56 @@ class GmSettingsTab extends StatelessWidget {
         const SizedBox(height: 20),
 
         // Profile header
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        Row(
           children: [
-            const Text(
-              GmMockData.gmName,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: GmColors.textPrimary,
-              ),
+            GmAvatar(
+              initials: viewer.initials,
+              accent: GmColors.sky,
+              size: 72,
+              showGlowRing: true,
+              photo: viewer.photo,
             ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                const Text(
-                  '★★★',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: GmColors.amber,
-                    letterSpacing: 1.4,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    s.gmRoleFull,
-                    overflow: TextOverflow.ellipsis,
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.isAr ? viewer.nameAr : viewer.name,
                     style: const TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 22,
                       fontWeight: FontWeight.w600,
-                      color: GmColors.amber,
+                      letterSpacing: -0.3,
+                      color: GmColors.textPrimary,
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Text(
+                        viewer.starsLabel,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: GmColors.amber,
+                          letterSpacing: 1.4,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          s.isAr ? viewer.roleFullAr : viewer.roleFull,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: GmColors.amber,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -190,7 +205,9 @@ class GmSettingsTab extends StatelessWidget {
                   style: TextStyle(color: GmColors.textPrimary),
                 ),
                 content: Text(
-                  s.aboutDescription,
+                  s.isAr
+                      ? viewer.aboutDescriptionAr
+                      : viewer.aboutDescription,
                   style: const TextStyle(color: GmColors.textSecondary),
                 ),
                 actions: [
@@ -204,7 +221,7 @@ class GmSettingsTab extends StatelessWidget {
           },
           borderRadius: BorderRadius.circular(12),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
+            padding: const EdgeInsets.symmetric(vertical: 18),
             child: Row(
               children: [
                 const Icon(
@@ -240,7 +257,7 @@ class GmSettingsTab extends StatelessWidget {
           onTap: onSignOut,
           borderRadius: BorderRadius.circular(12),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
+            padding: const EdgeInsets.symmetric(vertical: 18),
             child: Row(
               children: [
                 const Icon(
@@ -302,7 +319,7 @@ class _LanguageRow extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 15),
+        padding: const EdgeInsets.symmetric(vertical: 18),
         child: Row(
           children: [
             const Icon(

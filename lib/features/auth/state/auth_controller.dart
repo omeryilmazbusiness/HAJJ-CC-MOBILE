@@ -163,13 +163,76 @@ class AuthController extends ChangeNotifier {
   }
 }
 
-/// Offline mock [AuthController] for Sector GM preview mode.
+/// The demo accounts available in offline mock mode.
+enum MockDemoRole { sectorGm, regionSupervisor }
+
+/// Offline mock [AuthController] for the field-leader preview mode
+/// (Sector GM or Region Supervisor).
 /// Performs zero backend HTTP requests while supporting full sign-out / sign-in flow.
 class MockGmAuthController extends AuthController {
-  MockGmAuthController({required super.apiClient}) {
-    _user = _mockGmUser;
+  MockGmAuthController({
+    required super.apiClient,
+    MockDemoRole initialRole = MockDemoRole.sectorGm,
+  }) : _demoRole = initialRole {
+    _user = _userFor(initialRole);
     _phase = AuthPhase.authenticated;
   }
+
+  MockDemoRole _demoRole;
+
+  /// Which demo account is signed in (or was last signed in).
+  MockDemoRole get demoRole => _demoRole;
+
+  static UserProfile _userFor(MockDemoRole role) =>
+      role == MockDemoRole.regionSupervisor ? _mockSupervisorUser : _mockGmUser;
+
+  /// Picks the demo account from what was typed: anything naming the
+  /// supervisor ("omar", "khalifa", "supervisor") signs in as the Region
+  /// Supervisor, everything else as the Sector GM.
+  static MockDemoRole roleForIdentifier(String identifier) {
+    final id = identifier.trim().toLowerCase();
+    const supervisorHints = ['omar', 'khalifa', 'supervisor'];
+    return supervisorHints.any(id.contains)
+        ? MockDemoRole.regionSupervisor
+        : MockDemoRole.sectorGm;
+  }
+
+  /// Signs straight in as one of the demo accounts.
+  void loginAs(MockDemoRole role) {
+    if (_disposed) return;
+    _demoRole = role;
+    _setState(AuthPhase.authenticated, _userFor(role));
+  }
+
+  static const UserProfile _mockSupervisorUser = UserProfile(
+    id: 'sup-iraq-1',
+    email: 'omar.khalifa@emaar.sa',
+    phone: '+966 55 110 2202',
+    fullName: 'Omar Khalifa',
+    status: 'active',
+    passwordChangeRequired: false,
+    scopeVersion: 1,
+    tenant: TenantInfo(slug: 'emaar', name: 'EMAAR'),
+    roles: [
+      RoleGrant(
+        id: 'role-assign-sup-1',
+        roleId: 'role-region-supervisor',
+        roleName: 'Region Supervisor',
+        level: 3,
+        scopeType: 'region',
+        scopeId: 'iraq',
+      ),
+    ],
+    permissions: [
+      'task.read.subtree',
+      'task.verify',
+      'task.submit_test',
+      'qms.issue.read.subtree',
+      'qms.issue.manage',
+      'media.upload',
+      'checklist.submit',
+    ],
+  );
 
   static const UserProfile _mockGmUser = UserProfile(
     id: 'gm-arafat-1',
@@ -204,7 +267,7 @@ class MockGmAuthController extends AuthController {
   @override
   Future<void> initialize() async {
     if (_disposed) return;
-    _setState(AuthPhase.authenticated, _mockGmUser);
+    _setState(AuthPhase.authenticated, _userFor(_demoRole));
   }
 
   @override
@@ -213,8 +276,7 @@ class MockGmAuthController extends AuthController {
     required String password,
     required bool rememberDevice,
   }) async {
-    if (_disposed) return;
-    _setState(AuthPhase.authenticated, _mockGmUser);
+    loginAs(roleForIdentifier(identifier));
   }
 
   @override

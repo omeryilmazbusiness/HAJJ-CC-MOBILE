@@ -2,11 +2,16 @@ import '../../../core/i18n/app_locale.dart';
 import '../models/gm_models.dart';
 
 class GmStrings {
-  const GmStrings._(this.isAr);
+  const GmStrings._(this.isAr, this.upline);
 
   final bool isAr;
 
-  static GmStrings of(AppLocale locale) => GmStrings._(locale == AppLocale.ar);
+  /// The viewer's direct superior ("GPM" for a Sector GM, "GM" for a Region
+  /// Supervisor): issues are escalated to them.
+  final String upline;
+
+  static GmStrings of(AppLocale locale, {String upline = 'GPM'}) =>
+      GmStrings._(locale == AppLocale.ar, upline);
 
   String get brand => isAr ? 'حج 360' : 'HAJJ 360';
   String get switchLangLabel => isAr ? 'EN' : 'عربي';
@@ -19,9 +24,6 @@ class GmStrings {
   String get navSettings => isAr ? 'الإعدادات' : 'Settings';
 
   // Command screen
-  String get gmRoleShort => isAr ? 'مدير قطاع · عرفات' : 'GM · Arafat';
-  String get gmRoleFull =>
-      isAr ? 'المدير العام · عرفات' : 'General Manager · Arafat';
   String get completedLabel => isAr ? 'مكتمل' : 'COMPLETED';
   String get campCompletion => isAr ? 'إنجاز المخيمات' : 'Camp completion';
   String campsCount(int n) => isAr ? '$n مخيمات' : '$n camps';
@@ -65,11 +67,12 @@ class GmStrings {
   }
 
   String get allRegions => isAr ? 'كل المناطق' : 'All regions';
+  String get allCamps => isAr ? 'كل المخيمات' : 'All camps';
 
   // Tasks screen
   String get tasksTitle => isAr ? 'المهام' : 'Tasks';
-  String tasksSubtitle(int open) =>
-      isAr ? 'قطاع عرفات · $open مفتوحة' : 'Arafat sector · $open open';
+  String tasksSubtitle(String scope, int open) =>
+      isAr ? '$scope · $open مفتوحة' : '$scope · $open open';
   String get filterAll => isAr ? 'الكل' : 'All';
   String get filterActive => isAr ? 'نشط' : 'Active';
   String get filterBlocked => isAr ? 'محجوب' : 'Blocked';
@@ -103,7 +106,7 @@ class GmStrings {
   String get splitModalTitle =>
       isAr ? 'تقسيم وإسناد المهمة' : 'Split & Assign Task';
   String get splitResponsibilityNote => isAr
-      ? 'ملاحظة: ستبقى بصفتك مدير القطاع مسؤولاً عن اكتمال المهمة بالكامل.'
+      ? 'ملاحظة: ستبقى مسؤولاً عن اكتمال المهمة بالكامل.'
       : 'Note: You remain accountable for the overall completion of this task.';
   String get splitNoteHint => isAr
       ? 'اكتب تعليمات واضحة لفريقك...'
@@ -126,18 +129,15 @@ class GmStrings {
       isAr ? 'تم إرسال الرسالة إلى $name' : 'Message sent to $name';
   String reportsToLine(String label) =>
       isAr ? 'يتبع لـ $label' : 'Reports to $label';
-  String get aboutDescription => isAr
-      ? 'وحدة عمليات مدير القطاع (عرفات) للجوال — وضع البيانات التجريبية.'
-      : 'Sector GM (Arafat) Mobile Operations Console — Mock Data Mode.';
   String get signedOutMockToast => isAr
       ? 'تم تسجيل الخروج (الوضع التجريبي)'
-      : 'Signed out (Mock GM Preview Mode)';
+      : 'Signed out (Mock Preview Mode)';
   String taskReassignedToast(String name) =>
       isAr ? 'تم إسناد المهمة إلى $name' : 'Task assigned to $name';
   String get issueResolvedToast =>
       isAr ? 'تم تعيين البلاغ كمحلول' : 'Issue marked as resolved';
   String get issueEscalatedToast =>
-      isAr ? 'تم إرسال البلاغ إلى GPM' : 'Issue sent to GPM';
+      isAr ? 'تم إرسال البلاغ إلى $upline' : 'Issue sent to $upline';
   String get taskSubmittedApprovalToast => isAr
       ? 'تم الإرسال وبانتظار اعتماد مدير المخيم / GPM'
       : 'Submitted — pending Camp Manager / GPM approval';
@@ -157,8 +157,8 @@ class GmStrings {
 
   // Issues screen
   String get issuesTitle => isAr ? 'البلاغات' : 'Issues';
-  String issuesSubtitle(int open) =>
-      isAr ? 'ضمن نطاقي · $open مفتوح' : 'In my scope · $open open';
+  String issuesSubtitle(String scope, int open) =>
+      isAr ? '$scope · $open مفتوح' : '$scope · $open open';
   String get severityCritical => isAr ? 'حرج' : 'Critical';
   String get severityMajor => isAr ? 'كبير' : 'Major';
   String get severityMinor => isAr ? 'بسيط' : 'Minor';
@@ -175,7 +175,7 @@ class GmStrings {
       case GmIssueStatus.awaitingContractor:
         return isAr ? 'بانتظار المقاول' : 'Awaiting contractor';
       case GmIssueStatus.escalatedToGpm:
-        return isAr ? 'مُرسل إلى GPM' : 'Sent to GPM';
+        return isAr ? 'مُرسل إلى $upline' : 'Sent to $upline';
       case GmIssueStatus.resolved:
         return isAr ? 'تم الحل' : 'Resolved';
     }
@@ -189,21 +189,22 @@ class GmStrings {
   String get callContractor => isAr ? 'اتصال بالمقاول' : 'Call Contractor';
   String get callReporter => isAr ? 'اتصال بالمُبلّغ' : 'Call Reporter';
   String get markResolved => isAr ? 'تعيين كمحلول' : 'Mark as Resolved';
-  String get sendToGpm => isAr ? 'إرسال إلى GPM' : 'Send to GPM';
+  String get sendToGpm => isAr ? 'إرسال إلى $upline' : 'Send to $upline';
   String get escalateReasonTitle =>
-      isAr ? 'إرسال البلاغ إلى GPM' : 'Send Issue to GPM';
+      isAr ? 'إرسال البلاغ إلى $upline' : 'Send Issue to $upline';
   String get escalateReasonHint => isAr
-      ? 'اذكر سبب عدم إمكانية الحل على مستوى القطاع (مطلوب)...'
-      : 'Enter reason for escalation to GPM (required)...';
-  String get confirmEscalate => isAr ? 'إرسال إلى GPM' : 'Send to GPM';
+      ? 'اذكر سبب عدم إمكانية الحل على مستواك (مطلوب)...'
+      : 'Enter reason for escalation to $upline (required)...';
+  String get confirmEscalate => isAr ? 'إرسال إلى $upline' : 'Send to $upline';
   String get escalationReasonLabel =>
-      isAr ? 'سبب التصعيد إلى GPM' : 'Escalation Reason';
+      isAr ? 'سبب التصعيد إلى $upline' : 'Escalation Reason';
 
   // Team screen
   String get myTeamTitle => isAr ? 'فريقي' : 'My Team';
-  String teamSubtitle(int count) =>
-      isAr ? '$count شخصاً · قطاع عرفات' : '$count people · Arafat sector';
-  String get reportsToGpm => isAr ? 'يتبع لـ · GPM' : 'Reports to · GPM';
+  String teamSubtitle(int count, String scope) =>
+      isAr ? '$count شخصاً · $scope' : '$count people · $scope';
+  String reportsToRole(String role) =>
+      isAr ? 'يتبع لـ · $role' : 'Reports to · $role';
   String get searchTeamHint =>
       isAr ? 'ابحث بالاسم أو المخيم أو الدور' : 'Search name, camp or role';
   String get roleSupervisors => isAr ? 'المشرفون' : 'Supervisors';

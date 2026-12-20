@@ -31,6 +31,52 @@ class GmMockData {
     ),
   ];
 
+  static const Map<GmRegion, List<(int, int)>> campCompletions = {
+    GmRegion.egypt: [(1, 91), (2, 84), (4, 78), (6, 88), (7, 72)],
+    GmRegion.iraq: [(3, 69), (5, 77), (8, 90), (9, 82)],
+    GmRegion.turkiye: [(10, 93), (11, 86), (12, 74), (13, 81), (14, 89)],
+  };
+
+  static const GmViewerProfile viewer = GmViewerProfile(
+    role: GmViewerRole.sectorGm,
+    name: gmName,
+    nameAr: 'فيصل الحربي',
+    initials: 'FH',
+    photo: 'assets/images/avatars/891bb.jpg',
+    stars: 3,
+    roleShort: 'GM · Arafat',
+    roleShortAr: 'مدير قطاع · عرفات',
+    roleFull: 'General Manager · Arafat',
+    roleFullAr: 'المدير العام · عرفات',
+    scopeLabel: 'Arafat sector',
+    scopeLabelAr: 'قطاع عرفات',
+    issuesScopeLabel: 'In my scope',
+    issuesScopeLabelAr: 'ضمن نطاقي',
+    reportsToRole: 'GPM',
+    reportsToName: gpmName,
+    reportsToPhone: gpmPhone,
+    reportsToInitials: 'AQ',
+    reportsToPhoto: 'assets/images/avatars/f4bb5.jpg',
+    aboutDescription:
+        'Sector GM (Arafat) Mobile Operations Console — Mock Data Mode.',
+    aboutDescriptionAr:
+        'وحدة عمليات مدير القطاع (عرفات) للجوال — وضع البيانات التجريبية.',
+  );
+
+  /// The Sector GM (Arafat) mock data set.
+  static const GmScenario scenario = GmScenario(
+    viewer: viewer,
+    totalOpenTasks: totalSectorOpenTasks,
+    overallCompletion: overallCompletion,
+    regionCompletions: regionCompletions,
+    campCompletions: campCompletions,
+    rangeProgramStats: rangeProgramStats,
+    tasks: initialTasks,
+    issues: initialIssues,
+    team: initialTeam,
+    announcements: initialAnnouncements,
+  );
+
   static const Map<String, Map<GmProgram, int>> rangeProgramStats = {
     'all_time': {
       GmProgram.imtithal: 91,
@@ -949,31 +995,31 @@ class GmMockData {
     return const [
       GmAnnouncement(
         id: 'ann-1',
-        title: 'Arafat Readiness Cutoff — 22:00 Tonight',
-        titleAr: 'الموعد النهائي لجاهزية عرفات — 22:00 الليلة',
+        title: 'The Hajj Minister will visit at 4:30. Everyone prepare your team.',
+        titleAr: 'وزير الحج سيزور الساعة 4:30، على الجميع تجهيز فريقه',
         body:
-            'All Sector GMs must submit Imtithal and Cahiziye photo verifications for critical power and HVAC checkpoints before 22:00 AST.',
+            'The Hajj Minister will visit at 4:30. Everyone must prepare the team under them.',
         bodyAr:
-            'يجب على جميع مديري القطاعات تقديم التحقق المصور لنقاط الامتثال والجاهزية الحرجة للطاقة والتكييف قبل الساعة 22:00 بتوقيت مكة.',
-        senderName: gpmName,
+            'وزير الحج سيزور الساعة 4:30. على الجميع تجهيز الفريق الذي تحت إدارته.',
+        senderName: 'GPM Office',
         senderRole: 'GPM · Command Office',
-        timeAgo: '18m ago',
-        timeAgoAr: 'منذ 18 دقيقة',
+        timeAgo: '15:10',
+        timeAgoAr: '15:10',
         isUrgent: true,
         read: false,
       ),
       GmAnnouncement(
         id: 'ann-2',
-        title: 'Heatwave Advisory — Extra Cooling Checks',
-        titleAr: 'تنبيه موجة حر — فحوصات تبريد إضافية',
+        title: 'Safety briefing · all Camp Managers',
+        titleAr: 'إحاطة السلامة · جميع مديري المخيمات',
         body:
-            'Forecast peak temperature 45 °C tomorrow. Prioritize HVAC and misting fan readiness across Egypt, Iraq, and Türkiye camps.',
+            'Mandatory briefing at Sector HQ. Fire exits and crowd flow will be covered.',
         bodyAr:
-            'من المتوقع وصول الحرارة غداً إلى 45 درجة مئوية. يرجى إعطاء الأولوية لجاهزية التكييف ومراوح الرذاذ في مخيمات مصر والعراق وتركيا.',
-        senderName: gpmName,
+            'إحاطة إلزامية في مقر القطاع. تشمل مخارج الطوارئ وتدفق الحشود.',
+        senderName: 'GPM Office',
         senderRole: 'GPM · Command Office',
-        timeAgo: '3h ago',
-        timeAgoAr: 'منذ 3 ساعات',
+        timeAgo: 'Tomorrow 06:00',
+        timeAgoAr: 'غداً 06:00',
         isUrgent: false,
         read: false,
       ),

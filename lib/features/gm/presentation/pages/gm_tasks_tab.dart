@@ -4,6 +4,7 @@ import '../../../../core/i18n/app_locale.dart';
 import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
+import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
 
 enum _TaskFilter { all, active, blocked, overdue, rtt }
@@ -82,8 +83,8 @@ class _GmTasksTabState extends State<GmTasksTab> {
     final visibleTasks = _filteredTasks;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
-      children: [
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 128),
+      children: gmStagger([
         GmTopBar(
           localeController: widget.localeController,
           unreadAnnouncements: widget.controller.unreadAnnouncementsCount,
@@ -108,7 +109,12 @@ class _GmTasksTabState extends State<GmTasksTab> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    s.tasksSubtitle(widget.controller.totalOpenTasksCount),
+                    s.tasksSubtitle(
+                      s.isAr
+                          ? widget.controller.viewer.scopeLabelAr
+                          : widget.controller.viewer.scopeLabel,
+                      widget.controller.totalOpenTasksCount,
+                    ),
                     style: const TextStyle(
                       fontSize: 13.5,
                       color: GmColors.textMuted,
@@ -118,7 +124,7 @@ class _GmTasksTabState extends State<GmTasksTab> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: EdgeInsets.zero,
               child: GmHeaderActions(
                 localeController: widget.localeController,
                 unreadAnnouncements: widget.controller.unreadAnnouncementsCount,
@@ -270,7 +276,7 @@ class _GmTasksTabState extends State<GmTasksTab> {
               ),
             ),
           ),
-      ],
+      ]),
     );
   }
 }
@@ -296,9 +302,7 @@ class _TaskCard extends StatelessWidget {
     return GmGlassCard(
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(16, 15, 14, 15),
-      borderColor: isOverdue
-          ? GmColors.coral.withValues(alpha: 0.35)
-          : GmColors.cardBorder,
+      
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -320,7 +324,7 @@ class _TaskCard extends StatelessWidget {
                     Text(
                       strings.programName(task.program).toUpperCase(),
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 10.5,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.8,
                         color: programColor,
@@ -330,7 +334,7 @@ class _TaskCard extends StatelessWidget {
                       Text(
                         strings.overdueTaskBadge,
                         style: const TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.7,
                           color: GmColors.coral,
@@ -360,7 +364,7 @@ class _TaskCard extends StatelessWidget {
                 Text(
                   strings.isAr ? task.titleAr : task.title,
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: GmColors.textPrimary,
                     height: 1.25,
