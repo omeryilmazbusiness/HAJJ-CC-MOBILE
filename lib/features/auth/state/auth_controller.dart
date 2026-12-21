@@ -170,16 +170,25 @@ enum MockDemoRole { sectorGm, regionSupervisor, campManager, amir }
 /// Offline mock [AuthController] for the field-leader preview mode
 /// (Sector GM, Region Supervisor, Camp Manager or Amir).
 /// Performs zero backend HTTP requests while supporting full sign-out / sign-in flow.
+///
+/// Starts on the login screen (signed out) unless [startSignedIn] is true,
+/// so a mock build never opens straight into the app; tests pass
+/// `startSignedIn: true` to land on the demo account's interface.
 class MockGmAuthController extends AuthController {
   MockGmAuthController({
     required super.apiClient,
     MockDemoRole initialRole = MockDemoRole.sectorGm,
-  }) : _demoRole = initialRole {
-    _user = _userFor(initialRole);
-    _phase = AuthPhase.authenticated;
+    bool startSignedIn = false,
+  }) : _demoRole = initialRole,
+       _startSignedIn = startSignedIn {
+    _user = startSignedIn ? _userFor(initialRole) : null;
+    _phase = startSignedIn
+        ? AuthPhase.authenticated
+        : AuthPhase.unauthenticated;
   }
 
   MockDemoRole _demoRole;
+  final bool _startSignedIn;
 
   /// Which demo account is signed in (or was last signed in).
   MockDemoRole get demoRole => _demoRole;
@@ -305,7 +314,11 @@ class MockGmAuthController extends AuthController {
   @override
   Future<void> initialize() async {
     if (_disposed) return;
-    _setState(AuthPhase.authenticated, _userFor(_demoRole));
+    if (_startSignedIn) {
+      _setState(AuthPhase.authenticated, _userFor(_demoRole));
+    } else {
+      _setState(AuthPhase.unauthenticated, null);
+    }
   }
 
   @override

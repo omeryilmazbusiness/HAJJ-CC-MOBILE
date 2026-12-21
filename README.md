@@ -39,8 +39,9 @@ tasks).
 
 For an offline demo without the backend, build with
 `--dart-define=MOCK_AUTH=true`: the login screen then offers demo accounts
-(Sector GM, Region Supervisor), and on web `?role=supervisor` opens the
-Supervisor directly.
+(Sector GM, Region Supervisor, Camp Manager, Amir). Every build, mock or not,
+opens on the login screen; only a remembered real session ("Keep me signed
+in") skips it.
 
 On web, the backend must allow the app's origin in `CORS_ALLOWED_ORIGINS`.
 
