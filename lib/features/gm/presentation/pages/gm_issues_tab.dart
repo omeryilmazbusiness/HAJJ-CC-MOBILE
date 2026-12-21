@@ -39,6 +39,9 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
   /// Region Supervisor only: filter by camp within the single region.
   String? _campFilter;
 
+  /// Camp Manager only: filter by block within the single camp.
+  String? _blockFilter;
+
   @override
   void initState() {
     super.initState();
@@ -65,6 +68,7 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
     return _scopeIssues.where((i) {
       if (_regionFilter != null && i.region != _regionFilter) return false;
       if (_campFilter != null && i.campName != _campFilter) return false;
+      if (_blockFilter != null && i.blockName != _blockFilter) return false;
       switch (_filter) {
         case _IssueFilter.all:
           return true;
@@ -93,6 +97,57 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
         int.tryParse(RegExp(r'\d+').firstMatch(c)?.group(0) ?? '') ?? 0;
     camps.sort((a, b) => numberOf(a).compareTo(numberOf(b)));
     return camps;
+  }
+
+  /// Blocks that have issues in the current scope, in name order.
+  List<String> get _scopeBlocks {
+    final blocks = _scopeIssues
+        .map((i) => i.blockName)
+        .whereType<String>()
+        .toSet()
+        .toList();
+    blocks.sort();
+    return blocks;
+  }
+
+  /// Camp Manager: the single camp as a header, then block tabs.
+  Widget _blockFilterStrip(GmStrings s, String camp) {
+    final blocks = _scopeBlocks;
+    final selected = blocks.contains(_blockFilter) ? _blockFilter : null;
+    return GmGlassCard(
+      key: const Key('issues_block_filter'),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      borderRadius: 16,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _RegionTab(label: s.campLabel(camp), active: true),
+          const Divider(color: GmColors.divider, height: 1),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _RegionTab(
+                  label: s.allBlocks,
+                  active: selected == null,
+                  onTap: () => setState(() => _blockFilter = null),
+                ),
+                for (final block in blocks)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 4),
+                    child: _RegionTab(
+                      key: Key('issues_block_$block'),
+                      label: s.blockLabel(block),
+                      active: selected == block,
+                      onTap: () => setState(() => _blockFilter = block),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Region Supervisor: the single region as a header, then camp tabs.
@@ -141,6 +196,7 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
       upline: widget.controller.viewer.reportsToRole,
     );
     final singleRegion = widget.controller.viewer.singleRegion;
+    final singleCamp = widget.controller.viewer.singleCamp;
     final myCount =
         widget.controller.issues.where((i) => i.assignedToMe).length;
     final teamCount =
@@ -309,7 +365,9 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
 
         // Region filter bar inside rounded glass strip; a single-region
         // Region Supervisor filters by camp instead.
-        if (singleRegion != null)
+        if (singleCamp != null)
+          _blockFilterStrip(s, singleCamp)
+        else if (singleRegion != null)
           _campFilterStrip(s, singleRegion)
         else
           GmGlassCard(
@@ -578,6 +636,7 @@ class _IssueScopeTab extends StatelessWidget {
 
 class _RegionTab extends StatelessWidget {
   const _RegionTab({
+    super.key,
     required this.label,
     required this.active,
     this.onTap,

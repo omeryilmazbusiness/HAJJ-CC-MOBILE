@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/config/app_config.dart';
 import 'core/i18n/app_locale.dart';
 import 'core/theme/app_theme.dart';
+import 'features/amir/presentation/amir_shell_page.dart';
 import 'features/auth/data/auth_api_client.dart';
 import 'features/auth/data/token_store.dart';
 import 'features/auth/presentation/pages/authenticated_home_page.dart';
@@ -11,6 +12,7 @@ import 'features/auth/presentation/pages/password_change_page.dart';
 import 'features/auth/models/auth_models.dart';
 import 'features/auth/state/auth_controller.dart';
 import 'features/auth/state/field_role.dart';
+import 'features/camp_manager/presentation/camp_manager_shell_page.dart';
 import 'features/gm/presentation/pages/gm_shell_page.dart';
 import 'features/supervisor/presentation/supervisor_shell_page.dart';
 
@@ -27,11 +29,12 @@ class HajjMobileApp extends StatefulWidget {
   final LocaleController? localeController;
 
   /// When true, signs in with offline demo accounts instead of the backend:
-  /// it opens as the Sector GM (Arafat), or as the Region Supervisor (Iraq)
-  /// when the web URL carries `?role=supervisor`; the login screen offers
-  /// both. Defaults to the `MOCK_AUTH` dart-define (off): the login screen
-  /// then signs in against HAJJ-CC-BE and opens the interface of the user's
-  /// role, still on mock data.
+  /// it opens as the Sector GM (Arafat), or as the Region Supervisor (Iraq),
+  /// Camp Manager (Camp 3) or Amir (Camp 3 · Block C) when the web URL
+  /// carries `?role=supervisor`, `?role=camp` or `?role=amir`; the login
+  /// screen offers all four. Defaults to the `MOCK_AUTH` dart-define (off):
+  /// the login screen then signs in against HAJJ-CC-BE and opens the
+  /// interface of the user's role, still on mock data.
   final bool? useMockGm;
 
   /// Demo account to open with in mock mode; defaults to the `role` URL
@@ -87,9 +90,12 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
 
   static MockDemoRole _roleFromUrl() {
     final role = Uri.base.queryParameters['role']?.toLowerCase() ?? '';
-    return role.startsWith('sup')
-        ? MockDemoRole.regionSupervisor
-        : MockDemoRole.sectorGm;
+    if (role.startsWith('sup')) return MockDemoRole.regionSupervisor;
+    if (role.startsWith('camp') || role == 'cm') {
+      return MockDemoRole.campManager;
+    }
+    if (role.startsWith('amir')) return MockDemoRole.amir;
+    return MockDemoRole.sectorGm;
   }
 
   @override
@@ -131,18 +137,32 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
     if (_useMockGm) {
       if (auth.phase == AuthPhase.authenticated) {
         final mockAuth = auth as MockGmAuthController;
-        if (mockAuth.demoRole == MockDemoRole.regionSupervisor) {
-          return SupervisorShellPage(
-            key: const ValueKey('mock-supervisor'),
-            localeController: _localeController,
-            onSignOut: auth.logout,
-          );
+        switch (mockAuth.demoRole) {
+          case MockDemoRole.regionSupervisor:
+            return SupervisorShellPage(
+              key: const ValueKey('mock-supervisor'),
+              localeController: _localeController,
+              onSignOut: auth.logout,
+            );
+          case MockDemoRole.campManager:
+            return CampManagerShellPage(
+              key: const ValueKey('mock-camp-manager'),
+              localeController: _localeController,
+              onSignOut: auth.logout,
+            );
+          case MockDemoRole.amir:
+            return AmirShellPage(
+              key: const ValueKey('mock-amir'),
+              localeController: _localeController,
+              onSignOut: auth.logout,
+            );
+          case MockDemoRole.sectorGm:
+            return GmShellPage(
+              key: const ValueKey('mock-gm'),
+              localeController: _localeController,
+              onSignOut: auth.logout,
+            );
         }
-        return GmShellPage(
-          key: const ValueKey('mock-gm'),
-          localeController: _localeController,
-          onSignOut: auth.logout,
-        );
       }
       return LoginPage(
         authController: auth,
@@ -196,6 +216,20 @@ Widget _shellForUser(
     case FieldLeaderRole.regionSupervisor:
       return SupervisorShellPage(
         key: ValueKey('supervisor-${user.id}'),
+        localeController: localeController,
+        permissions: user.permissions,
+        onSignOut: auth.logout,
+      );
+    case FieldLeaderRole.campManager:
+      return CampManagerShellPage(
+        key: ValueKey('camp-manager-${user.id}'),
+        localeController: localeController,
+        permissions: user.permissions,
+        onSignOut: auth.logout,
+      );
+    case FieldLeaderRole.amir:
+      return AmirShellPage(
+        key: ValueKey('amir-${user.id}'),
         localeController: localeController,
         permissions: user.permissions,
         onSignOut: auth.logout,

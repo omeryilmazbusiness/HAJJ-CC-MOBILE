@@ -740,12 +740,17 @@ class GmFloatingNavBar extends StatefulWidget {
     required this.issuesBadgeCount,
     required this.strings,
     required this.onSelect,
+    this.items,
   });
 
   final int currentIndex;
   final int issuesBadgeCount;
   final GmStrings strings;
   final ValueChanged<int> onSelect;
+
+  /// Tabs as (icon, label, badge count); defaults to the five field-leader
+  /// tabs. The Amir's simpler shell passes its own.
+  final List<(IconData, String, int)>? items;
 
   @override
   State<GmFloatingNavBar> createState() => _GmFloatingNavBarState();
@@ -756,7 +761,7 @@ class GmFloatingNavBar extends StatefulWidget {
 /// can be dragged across the tabs, and swells while pressed.
 class _GmFloatingNavBarState extends State<GmFloatingNavBar>
     with SingleTickerProviderStateMixin {
-  static const _count = 5;
+  int get _count => widget.items?.length ?? 5;
   static const _pad = 5.0;
 
   late final AnimationController _slide = AnimationController(
@@ -816,7 +821,7 @@ class _GmFloatingNavBarState extends State<GmFloatingNavBar>
   @override
   Widget build(BuildContext context) {
     final s = widget.strings;
-    final items = [
+    final items = widget.items ?? [
       (Icons.track_changes_rounded, s.navCommand, 0),
       (Icons.check_box_outlined, s.navTasks, 0),
       (Icons.warning_amber_rounded, s.navIssues, widget.issuesBadgeCount),

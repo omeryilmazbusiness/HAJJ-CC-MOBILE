@@ -55,8 +55,8 @@ class GmIssueDetailPage extends StatelessWidget {
         final severityColor = issue.isResolved
             ? GmColors.emerald
             : issue.isEscalated
-                ? GmColors.purple
-                : GmColors.severityColor(issue.severity);
+            ? GmColors.purple
+            : GmColors.severityColor(issue.severity);
 
         return Directionality(
           textDirection: localeController.textDirection,
@@ -103,7 +103,11 @@ class GmIssueDetailPage extends StatelessWidget {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        GmRegionFlag(region: issue.region, width: 22, height: 15),
+                        GmRegionFlag(
+                          region: issue.region,
+                          width: 22,
+                          height: 15,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -190,11 +194,21 @@ class GmIssueDetailPage extends StatelessWidget {
                         itemCount: issue.photoLabels.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 12),
                         itemBuilder: (_, idx) {
+                          final bytes = idx < issue.evidences.length
+                              ? issue.evidences[idx].imageBytes
+                              : null;
                           return Container(
                             width: 164,
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(16),
+                              image: bytes == null
+                                  ? null
+                                  : DecorationImage(
+                                      image: MemoryImage(bytes),
+                                      fit: BoxFit.cover,
+                                      opacity: 0.55,
+                                    ),
                               gradient: const LinearGradient(
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
@@ -271,11 +285,15 @@ class GmIssueDetailPage extends StatelessWidget {
                                   issue.contractorName,
                                   issue.contractorPhone,
                                 ),
-                                icon: const Icon(Icons.phone_outlined, size: 17),
+                                icon: const Icon(
+                                  Icons.phone_outlined,
+                                  size: 17,
+                                ),
                                 label: Text(s.actionCall),
                                 style: FilledButton.styleFrom(
-                                  backgroundColor:
-                                      GmColors.emerald.withValues(alpha: 0.18),
+                                  backgroundColor: GmColors.emerald.withValues(
+                                    alpha: 0.18,
+                                  ),
                                   foregroundColor: GmColors.emerald,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
@@ -323,7 +341,10 @@ class GmIssueDetailPage extends StatelessWidget {
                                   issue.reporterName,
                                   issue.reporterPhone,
                                 ),
-                                icon: const Icon(Icons.phone_outlined, size: 17),
+                                icon: const Icon(
+                                  Icons.phone_outlined,
+                                  size: 17,
+                                ),
                                 label: Text(s.actionCall),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: GmColors.sky,
@@ -385,30 +406,33 @@ class GmIssueDetailPage extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      if (!issue.isEscalated)
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            key: const Key('issue_send_to_gpm_button'),
-                            onPressed: () => _openEscalateSheet(context, issue),
-                            icon: const Icon(Icons.north_east_rounded, size: 18),
-                            label: Text(
-                              s.sendToGpm,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
+                    ],
+                    // Send up to the direct superior: issue managers, or
+                    // the reporter of the issue (an Amir to the Camp
+                    // Manager).
+                    if (controller.canEscalate(issue))
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          key: const Key('issue_send_to_gpm_button'),
+                          onPressed: () => _openEscalateSheet(context, issue),
+                          icon: const Icon(Icons.north_east_rounded, size: 18),
+                          label: Text(
+                            s.sendToGpm,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: GmColors.purple,
+                            side: BorderSide(
+                              color: GmColors.purple.withValues(alpha: 0.5),
                             ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: GmColors.purple,
-                              side: BorderSide(
-                                color: GmColors.purple.withValues(alpha: 0.5),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
                             ),
                           ),
                         ),
-                    ],
+                      ),
                   ],
                 ),
               ),
@@ -462,9 +486,7 @@ class _EscalateIssueSheetState extends State<_EscalateIssueSheet> {
           decoration: const BoxDecoration(
             color: Color(0xFF0A1424),
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(
-              top: BorderSide(color: Color(0x40A78BFA), width: 1),
-            ),
+            border: Border(top: BorderSide(color: Color(0x40A78BFA), width: 1)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -483,10 +505,7 @@ class _EscalateIssueSheetState extends State<_EscalateIssueSheet> {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  const Icon(
-                    Icons.north_east_rounded,
-                    color: GmColors.purple,
-                  ),
+                  const Icon(Icons.north_east_rounded, color: GmColors.purple),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -517,9 +536,7 @@ class _EscalateIssueSheetState extends State<_EscalateIssueSheet> {
                   fillColor: const Color(0xFF101C30),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(
-                      color: GmColors.cardBorder,
-                    ),
+                    borderSide: const BorderSide(color: GmColors.cardBorder),
                   ),
                 ),
               ),

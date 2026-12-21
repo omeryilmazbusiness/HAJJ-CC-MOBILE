@@ -222,7 +222,19 @@ class GmController extends ChangeNotifier {
   /// Whether the viewer can submit the task for test: only the assignee, on
   /// an open or in-progress task (backend `SubmitForTest`).
   bool canSubmitForTest(GmTask task) =>
-      canSubmitTasks && task.assignedToMe && task.isActive;
+      canSubmitTasks &&
+      task.assignedToMe &&
+      task.isActive &&
+      !checklistBlocksSubmit(task);
+
+  /// An Amir submits a task only once every checklist item is ticked
+  /// (mock rule; ASSUMPTION). Other roles may submit at any time.
+  bool checklistBlocksSubmit(GmTask task) =>
+      viewer.role == GmViewerRole.amir &&
+      canSubmitTasks &&
+      task.assignedToMe &&
+      task.isActive &&
+      task.checklist.any((c) => !c.checked);
 
   /// Whether the viewer can verify the task: a ready-to-test task of the
   /// team (backend `Verify`, needs `task.verify`).
@@ -298,18 +310,77 @@ class GmController extends ChangeNotifier {
         : i,
   );
 
+  /// Whether the viewer reported [issue] themselves.
+  bool reportedByMe(GmIssue issue) => issue.reporterName == viewer.name;
+
+  /// Whether the viewer may send [issue] up to their superior: an issue
+  /// manager, or the reporter of the issue (an Amir sends their own report
+  /// to the Camp Manager). Mock-only: the backend has no escalation action.
+  bool canEscalate(GmIssue issue) =>
+      !issue.isResolved &&
+      !issue.isEscalated &&
+      (canManageIssues ||
+          (reportedByMe(issue) && viewer.can(GmPermission.qmsIssueCreate)));
+
   /// Sends an issue up to the viewer's superior with a mandatory reason.
   void escalateIssue({required String issueId, required String reason}) {
     if (reason.trim().isEmpty) return;
-    _setIssue(
-      issueId,
-      (i) => i.isResolved
-          ? i
-          : i.copyWith(
-              escalatedTo: viewer.reportsToRole,
-              escalationReason: reason.trim(),
-            ),
+    final idx = _issues.indexWhere((i) => i.id == issueId);
+    if (idx == -1 || !canEscalate(_issues[idx])) return;
+    _issues[idx] = _issues[idx].copyWith(
+      escalatedTo: viewer.reportsToRole,
+      escalationReason: reason.trim(),
     );
+    notifyListeners();
+  }
+
+  bool get canReportIssues => viewer.can(GmPermission.qmsIssueCreate);
+
+  int _reportedCount = 0;
+
+  /// Reports a new issue from the field with photo evidence (mock; the
+  /// backend equivalent is `POST /qms/issues` with `qms.issue.create`).
+  /// Returns the new issue, or null when the role may not report or the
+  /// title is empty.
+  GmIssue? reportIssue({
+    required String title,
+    required String description,
+    required GmIssueSeverity severity,
+    required String areaName,
+    GmEvidence? evidence,
+  }) {
+    if (!canReportIssues) return null;
+    final t = title.trim();
+    if (t.isEmpty) return null;
+    final d = description.trim();
+    _reportedCount++;
+    final block = viewer.blockName;
+    final issue = GmIssue(
+      id: 'iss-own-$_reportedCount',
+      title: t,
+      titleAr: t,
+      severity: severity,
+      status: GmIssueStatus.open,
+      assignedToMe: false,
+      region: viewer.singleRegion ?? GmRegion.iraq,
+      campName: viewer.singleCamp ?? '',
+      areaName: areaName.trim().isEmpty ? (block ?? '') : areaName.trim(),
+      blockName: block,
+      description: d,
+      descriptionAr: d,
+      contractorName: '—',
+      contractorCompany: '—',
+      contractorPhone: '',
+      reporterName: viewer.name,
+      reporterRole: viewer.roleShort,
+      reporterPhone: '',
+      reportedAtLabel: 'Reported just now',
+      photoLabels: [if (evidence != null) evidence.locationLabel],
+      evidences: [?evidence],
+    );
+    _issues.insert(0, issue);
+    notifyListeners();
+    return issue;
   }
 
   void updateNotificationPrefs(GmNotificationPrefs next) {

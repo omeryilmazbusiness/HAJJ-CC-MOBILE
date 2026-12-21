@@ -165,10 +165,10 @@ class AuthController extends ChangeNotifier {
 }
 
 /// The demo accounts available in offline mock mode.
-enum MockDemoRole { sectorGm, regionSupervisor }
+enum MockDemoRole { sectorGm, regionSupervisor, campManager, amir }
 
 /// Offline mock [AuthController] for the field-leader preview mode
-/// (Sector GM or Region Supervisor).
+/// (Sector GM, Region Supervisor, Camp Manager or Amir).
 /// Performs zero backend HTTP requests while supporting full sign-out / sign-in flow.
 class MockGmAuthController extends AuthController {
   MockGmAuthController({
@@ -184,18 +184,27 @@ class MockGmAuthController extends AuthController {
   /// Which demo account is signed in (or was last signed in).
   MockDemoRole get demoRole => _demoRole;
 
-  static UserProfile _userFor(MockDemoRole role) =>
-      role == MockDemoRole.regionSupervisor ? _mockSupervisorUser : _mockGmUser;
+  static UserProfile _userFor(MockDemoRole role) => switch (role) {
+    MockDemoRole.sectorGm => _mockGmUser,
+    MockDemoRole.regionSupervisor => _mockSupervisorUser,
+    MockDemoRole.campManager => _mockCampManagerUser,
+    MockDemoRole.amir => _mockAmirUser,
+  };
 
   /// Picks the demo account from what was typed: anything naming the
   /// supervisor ("omar", "khalifa", "supervisor") signs in as the Region
-  /// Supervisor, everything else as the Sector GM.
+  /// Supervisor, the camp manager ("ibrahim", "kaya", "camp", "manager") as
+  /// the Camp Manager, the Amir ("khaled", "nasser", "amir") as the Amir,
+  /// everything else as the Sector GM.
   static MockDemoRole roleForIdentifier(String identifier) {
     final id = identifier.trim().toLowerCase();
     const supervisorHints = ['omar', 'khalifa', 'supervisor'];
-    return supervisorHints.any(id.contains)
-        ? MockDemoRole.regionSupervisor
-        : MockDemoRole.sectorGm;
+    const campManagerHints = ['ibrahim', 'kaya', 'camp', 'manager'];
+    const amirHints = ['khaled', 'nasser', 'amir'];
+    if (supervisorHints.any(id.contains)) return MockDemoRole.regionSupervisor;
+    if (amirHints.any(id.contains)) return MockDemoRole.amir;
+    if (campManagerHints.any(id.contains)) return MockDemoRole.campManager;
+    return MockDemoRole.sectorGm;
   }
 
   /// Signs straight in as one of the demo accounts.
@@ -225,6 +234,50 @@ class MockGmAuthController extends AuthController {
       ),
     ],
     permissions: GmPermission.regionSupervisor,
+  );
+
+  static const UserProfile _mockCampManagerUser = UserProfile(
+    id: 'cm-camp3-1',
+    email: 'ibrahim.kaya@emaar.sa',
+    phone: '+966 55 220 3302',
+    fullName: 'Ibrahim Kaya',
+    status: 'active',
+    passwordChangeRequired: false,
+    scopeVersion: 1,
+    tenant: TenantInfo(slug: 'emaar', name: 'EMAAR'),
+    roles: [
+      RoleGrant(
+        id: 'role-assign-cm-1',
+        roleId: 'role-camp-manager',
+        roleName: 'Camp Manager',
+        level: 40,
+        scopeType: 'camp',
+        scopeId: 'camp-3',
+      ),
+    ],
+    permissions: GmPermission.campManager,
+  );
+
+  static const UserProfile _mockAmirUser = UserProfile(
+    id: 'amir-camp3-c-1',
+    email: 'khaled.nasser@emaar.sa',
+    phone: '+966 55 330 4411',
+    fullName: 'Khaled Nasser',
+    status: 'active',
+    passwordChangeRequired: false,
+    scopeVersion: 1,
+    tenant: TenantInfo(slug: 'emaar', name: 'EMAAR'),
+    roles: [
+      RoleGrant(
+        id: 'role-assign-amir-1',
+        roleId: 'role-amir',
+        roleName: 'Amir',
+        level: 50,
+        scopeType: 'block',
+        scopeId: 'camp-3-block-c',
+      ),
+    ],
+    permissions: GmPermission.amir,
   );
 
   static const UserProfile _mockGmUser = UserProfile(

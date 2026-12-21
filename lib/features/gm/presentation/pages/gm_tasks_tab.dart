@@ -205,9 +205,12 @@ class _GmTasksTabState extends State<GmTasksTab> {
         const Divider(color: GmColors.divider, height: 1),
         const SizedBox(height: 14),
 
-        // Program filter row: Imtithal / Q&Q / Cahiziye
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        // Program filter row: Imtithal / Q&Q / Cahiziye; wraps on narrow
+        // phones instead of overflowing.
+        Wrap(
+          alignment: WrapAlignment.spaceEvenly,
+          spacing: 8,
+          runSpacing: 8,
           children: [
             _ProgramFilterChip(
               label: s.programName(GmProgram.imtithal),
