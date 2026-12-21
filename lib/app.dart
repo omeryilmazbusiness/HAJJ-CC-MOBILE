@@ -28,17 +28,16 @@ class HajjMobileApp extends StatefulWidget {
   final AuthController? authController;
   final LocaleController? localeController;
 
-  /// When true, signs in with offline demo accounts instead of the backend:
-  /// it opens as the Sector GM (Arafat), or as the Region Supervisor (Iraq),
-  /// Camp Manager (Camp 3) or Amir (Camp 3 · Block C) when the web URL
-  /// carries `?role=supervisor`, `?role=camp` or `?role=amir`; the login
-  /// screen offers all four. Defaults to the `MOCK_AUTH` dart-define (off):
-  /// the login screen then signs in against HAJJ-CC-BE and opens the
-  /// interface of the user's role, still on mock data.
+  /// When true, signs in with offline demo accounts instead of the backend
+  /// and opens already signed in as [initialMockRole] (tests). Defaults to
+  /// the `MOCK_AUTH` dart-define (off): the login screen then signs in
+  /// against HAJJ-CC-BE and opens the interface of the user's role, still on
+  /// mock data. A `MOCK_AUTH` build starts on the login screen too, which
+  /// offers the four demo accounts.
   final bool? useMockGm;
 
-  /// Demo account to open with in mock mode; defaults to the `role` URL
-  /// query parameter (web), else the Sector GM.
+  /// Demo account to open with when [useMockGm] is true; defaults to the
+  /// Sector GM.
   final MockDemoRole? initialMockRole;
 
   @override
@@ -70,9 +69,12 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
         config: config,
         tokenStore: MemoryTokenStore(),
       );
+      // Only an explicit `useMockGm: true` (tests) opens signed in; a mock
+      // build (MOCK_AUTH) always starts on the login screen.
       _authController = MockGmAuthController(
         apiClient: _ownedApiClient!,
-        initialRole: widget.initialMockRole ?? _roleFromUrl(),
+        initialRole: widget.initialMockRole ?? MockDemoRole.sectorGm,
+        startSignedIn: widget.useMockGm == true,
       );
     } else if (widget.authController != null) {
       _authController = widget.authController!;
@@ -86,16 +88,6 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
       _authController = AuthController(apiClient: _ownedApiClient!);
       _authController!.initialize();
     }
-  }
-
-  static MockDemoRole _roleFromUrl() {
-    final role = Uri.base.queryParameters['role']?.toLowerCase() ?? '';
-    if (role.startsWith('sup')) return MockDemoRole.regionSupervisor;
-    if (role.startsWith('camp') || role == 'cm') {
-      return MockDemoRole.campManager;
-    }
-    if (role.startsWith('amir')) return MockDemoRole.amir;
-    return MockDemoRole.sectorGm;
   }
 
   @override

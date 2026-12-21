@@ -361,4 +361,55 @@ void main() {
       });
     }
   });
+
+  group('Opening the app', () {
+    testWidgets('with no stored session lands on the login screen', (
+      tester,
+    ) async {
+      final calls = <String>[];
+      final apiClient = AuthApiClient(
+        config: _testConfig,
+        tokenStore: MemoryTokenStore(),
+        httpClient: MockClient((request) async {
+          calls.add(request.url.path);
+          return http.Response('{}', 500);
+        }),
+      );
+      final authController = AuthController(apiClient: apiClient);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: HajjMobileApp(authController: authController),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(authController.phase, AuthPhase.unauthenticated);
+      expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
+      expect(calls, isEmpty);
+      authController.dispose();
+    });
+
+    testWidgets('in mock mode starts signed out on the login screen', (
+      tester,
+    ) async {
+      final authController = MockGmAuthController(
+        apiClient: AuthApiClient(
+          config: _testConfig,
+          tokenStore: MemoryTokenStore(),
+        ),
+      );
+      expect(authController.phase, AuthPhase.unauthenticated);
+      expect(authController.user, isNull);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: HajjMobileApp(authController: authController),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(authController.phase, AuthPhase.unauthenticated);
+      expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
+      authController.dispose();
+    });
+  });
 }
