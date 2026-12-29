@@ -7,7 +7,7 @@ import '../../state/gm_controller.dart';
 import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
 
-enum _IssueFilter { all, critical, high, normal, escalated }
+enum _IssueFilter { all, critical, high, normal, blocked, inReview }
 
 class GmIssuesTab extends StatefulWidget {
   const GmIssuesTab({
@@ -65,7 +65,7 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
   }
 
   List<GmIssue> get _filteredIssues {
-    return _scopeIssues.where((i) {
+    final list = _scopeIssues.where((i) {
       if (_regionFilter != null && i.region != _regionFilter) return false;
       if (_campFilter != null && i.campName != _campFilter) return false;
       if (_blockFilter != null && i.blockName != _blockFilter) return false;
@@ -74,20 +74,30 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
           return true;
         case _IssueFilter.critical:
           return i.severity == GmIssueSeverity.critical &&
-              !i.isEscalated &&
-              !i.isResolved;
+              _isOpen(i);
         case _IssueFilter.high:
           return i.severity == GmIssueSeverity.high &&
-              !i.isEscalated &&
-              !i.isResolved;
+              _isOpen(i);
         case _IssueFilter.normal:
           return _isNormalOrLow(i) &&
-              !i.isEscalated &&
-              !i.isResolved;
-        case _IssueFilter.escalated:
-          return i.isEscalated && !i.isResolved;
+              _isOpen(i);
+        case _IssueFilter.blocked:
+          return i.isEscalated || i.isBlockedBelow;
+        case _IssueFilter.inReview:
+          return i.isInReview;
       }
     }).toList();
+    // The most urgent work first; what waits for someone else goes last.
+    int rank(GmIssue i) => i.isResolved
+        ? 20
+        : _isOpen(i)
+        ? GmIssueSeverity.critical.index - i.severity.index
+        : 10 + GmIssueSeverity.critical.index - i.severity.index;
+    final order = {for (final (n, i) in list.indexed) i.id: n};
+    return list..sort((a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      return byRank != 0 ? byRank : order[a.id]!.compareTo(order[b.id]!);
+    });
   }
 
   /// Camps that have issues in the current scope, in camp-number order.
@@ -208,28 +218,26 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
         .where(
           (i) =>
               i.severity == GmIssueSeverity.critical &&
-              !i.isEscalated &&
-              !i.isResolved,
+              _isOpen(i),
         )
         .length;
     final countHigh = scope
         .where(
           (i) =>
               i.severity == GmIssueSeverity.high &&
-              !i.isEscalated &&
-              !i.isResolved,
+              _isOpen(i),
         )
         .length;
     final countNormal = scope
         .where(
           (i) =>
               _isNormalOrLow(i) &&
-              !i.isEscalated &&
-              !i.isResolved,
+              _isOpen(i),
         )
         .length;
-    final countEscalated =
-        scope.where((i) => i.isEscalated && !i.isResolved).length;
+    final countBlocked =
+        scope.where((i) => i.isEscalated || i.isBlockedBelow).length;
+    final countInReview = scope.where((i) => i.isInReview).length;
 
     final visibleIssues = _filteredIssues;
 
@@ -286,7 +294,7 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
         ),
         const SizedBox(height: 18),
 
-        // 5-column Severity / Escalated KPI bar
+        // Severity, Blocked and In review KPI bar
         GmGlassCard(
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
           borderRadius: 18,
@@ -329,12 +337,23 @@ class _GmIssuesTabState extends State<GmIssuesTab> {
               ),
               _IssueKpiDivider(),
               _IssueKpiCell(
-                icon: Icons.north_east_rounded,
-                count: countEscalated,
-                label: s.statusEscalated,
+                key: const Key('issues_filter_blocked'),
+                icon: Icons.block_rounded,
+                count: countBlocked,
+                label: s.statusBlocked,
                 color: GmColors.purple,
-                active: _filter == _IssueFilter.escalated,
-                onTap: () => setState(() => _filter = _IssueFilter.escalated),
+                active: _filter == _IssueFilter.blocked,
+                onTap: () => setState(() => _filter = _IssueFilter.blocked),
+              ),
+              _IssueKpiDivider(),
+              _IssueKpiCell(
+                key: const Key('issues_filter_in_review'),
+                icon: Icons.hourglass_top_rounded,
+                count: countInReview,
+                label: s.statusInReview,
+                color: GmColors.sky,
+                active: _filter == _IssueFilter.inReview,
+                onTap: () => setState(() => _filter = _IssueFilter.inReview),
               ),
             ],
           ),
@@ -444,7 +463,9 @@ class _IssueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final severityColor = issue.isResolved
         ? GmColors.emerald
-        : issue.isEscalated
+        : issue.isInReview
+        ? GmColors.sky
+        : issue.isEscalated || issue.isBlockedBelow
             ? GmColors.purple
             : GmColors.severityColor(issue.severity);
 
@@ -457,6 +478,10 @@ class _IssueCard extends StatelessWidget {
           Icon(
             issue.isResolved
                 ? Icons.check_circle_outline_rounded
+                : issue.isInReview
+                ? Icons.hourglass_top_rounded
+                : issue.isEscalated || issue.isBlockedBelow
+                ? Icons.block_rounded
                 : Icons.warning_amber_rounded,
             color: severityColor,
             size: 28,
@@ -522,6 +547,7 @@ class _IssueCard extends StatelessWidget {
 
 class _IssueKpiCell extends StatelessWidget {
   const _IssueKpiCell({
+    super.key,
     required this.icon,
     required this.count,
     required this.label,
@@ -557,15 +583,17 @@ class _IssueKpiCell extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 2),
-            Text(
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
               label,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                 color: active ? color : GmColors.textMuted,
               ),
+            ),
             ),
             const SizedBox(height: 8),
             AnimatedContainer(
@@ -693,3 +721,6 @@ class _RegionTab extends StatelessWidget {
 
 bool _isNormalOrLow(GmIssue i) =>
     i.severity == GmIssueSeverity.normal || i.severity == GmIssueSeverity.low;
+
+/// Still the viewer's own work: not sent up, not in review, not finished.
+bool _isOpen(GmIssue i) => i.isActionable;

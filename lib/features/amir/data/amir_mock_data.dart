@@ -36,7 +36,7 @@ class AmirMockData {
     issuesScopeLabelAr: 'بلاغاتي',
     reportsToRole: 'Camp Manager',
     reportsToName: CampManagerMockData.managerName,
-    reportsToPhone: '+966 55 220 3302',
+    reportsToPhone: '+966 12 555 0101',
     reportsToInitials: 'IK',
     reportsToPhoto: 'assets/images/avatars/d6c9d.jpg',
     aboutDescription: 'Amir (Camp 3 · Block C) Field Screen — Mock Data Mode.',

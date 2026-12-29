@@ -4,6 +4,7 @@ import '../../../../core/i18n/app_locale.dart';
 import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
+import '../widgets/gm_call.dart';
 import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
 
@@ -47,9 +48,9 @@ class _GmTeamTabState extends State<GmTeamTab> {
     }).toList();
   }
 
-  void _mockCall(BuildContext context, String name, String phone) {
+  void _call(BuildContext context, String name, String phone) {
     final s = GmStrings.of(widget.localeController.locale);
-    showGmToast(context, s.callingToast(name, phone));
+    gmCall(context, s, name, phone);
   }
 
   @override
@@ -115,7 +116,7 @@ class _GmTeamTabState extends State<GmTeamTab> {
 
         // Reports to · GPM card
         InkWell(
-          onTap: () => _mockCall(
+          onTap: () => _call(
             context,
             viewer.reportsToName,
             viewer.reportsToPhone,
@@ -297,7 +298,7 @@ class _GmTeamTabState extends State<GmTeamTab> {
                         ),
                       ),
                       IconButton(
-                        onPressed: () => _mockCall(context, m.name, m.phone),
+                        onPressed: () => _call(context, m.name, m.phone),
                         icon: const Icon(
                           Icons.phone_outlined,
                           color: GmColors.emerald,

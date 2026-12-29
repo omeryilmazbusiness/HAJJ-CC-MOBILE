@@ -18,11 +18,15 @@ enum GmIssueSeverity { low, normal, high, critical }
 /// QMS issue lifecycle, mirroring the backend (`internal/qms/domain`):
 /// open → acknowledged → in_progress → resolved → closed; open/acknowledged
 /// can be rejected. Public QR reports start as pending_verification.
+///
+/// [inReview] is not in the backend yet: the fix was sent with a photo and
+/// waits for the GPM, who completes it or sends it back.
 enum GmIssueStatus {
   pendingVerification,
   open,
   acknowledged,
   inProgress,
+  inReview,
   resolved,
   closed,
   rejected,
@@ -104,6 +108,7 @@ class GmEvidence {
     required this.source,
     this.note,
     this.imageBytes,
+    this.isVideo = false,
   });
 
   final String id;
@@ -113,6 +118,7 @@ class GmEvidence {
   final String source; // 'camera' or 'gallery'
   final String? note;
   final Uint8List? imageBytes;
+  final bool isVideo;
 }
 
 class GmChecklistItem {
@@ -236,6 +242,35 @@ class GmTask {
   }
 }
 
+/// One "Blocked" step: who could not solve the issue, and why.
+class GmIssueBlock {
+  const GmIssueBlock({
+    required this.role,
+    required this.reason,
+    String? reasonAr,
+    this.timeLabel,
+  }) : reasonAr = reasonAr ?? reason;
+
+  final String role;
+  final String reason;
+  final String reasonAr;
+  final String? timeLabel;
+}
+
+/// The GPM's answer on an issue: a fix sent back for correction, or the
+/// solution to an issue that was blocked at every level below.
+class GmIssueReply {
+  const GmIssueReply({
+    required this.text,
+    required this.textAr,
+    required this.isSolution,
+  });
+
+  final String text;
+  final String textAr;
+  final bool isSolution;
+}
+
 class GmIssue {
   const GmIssue({
     required this.id,
@@ -260,7 +295,10 @@ class GmIssue {
     this.blockName,
     this.evidences = const [],
     this.escalatedTo,
-    this.escalationReason,
+    this.blocks = const [],
+    this.itemCode,
+    this.reply,
+    this.fixEvidences = const [],
     this.resolutionNote,
   });
 
@@ -291,13 +329,31 @@ class GmIssue {
   /// Photos attached when the issue was reported from the app.
   final List<GmEvidence> evidences;
 
-  /// Role the issue was sent up to ("GM", "GPM"). Mock-only: the backend has
-  /// no QMS escalation action yet.
+  /// Role above the viewer that the blocked issue was sent up to ("GM",
+  /// "GPM"). Mock-only: the backend has no QMS escalation action yet.
   final String? escalatedTo;
-  final String? escalationReason;
+
+  /// Everyone who marked the issue as blocked, from the lowest role up.
+  final List<GmIssueBlock> blocks;
+
+  /// Code under the QR sticker of the item (e.g. "ARF-IRQ-C3-T114/AC-02").
+  final String? itemCode;
+  final GmIssueReply? reply;
+
+  /// Photos (and a video) of the fixed state, sent for the GPM's approval.
+  final List<GmEvidence> fixEvidences;
   final String? resolutionNote;
 
   bool get isEscalated => escalatedTo != null && !isResolved;
+
+  bool get isInReview => status == GmIssueStatus.inReview;
+
+  /// Blocked by the role below and now waiting for the viewer.
+  bool get isBlockedBelow =>
+      blocks.isNotEmpty && isActionable && reply == null;
+
+  /// Waits for the viewer's side: not solved, not sent up, not in review.
+  bool get isActionable => !isResolved && !isInReview && escalatedTo == null;
 
   /// Resolved, closed or rejected: nothing left to do on it.
   bool get isResolved =>
@@ -310,7 +366,9 @@ class GmIssue {
     bool? assignedToMe,
     String? escalatedTo,
     bool clearEscalatedTo = false,
-    String? escalationReason,
+    List<GmIssueBlock>? blocks,
+    bool clearReply = false,
+    List<GmEvidence>? fixEvidences,
     String? resolutionNote,
   }) {
     return GmIssue(
@@ -336,7 +394,10 @@ class GmIssue {
       blockName: blockName,
       evidences: evidences,
       escalatedTo: clearEscalatedTo ? null : escalatedTo ?? this.escalatedTo,
-      escalationReason: escalationReason ?? this.escalationReason,
+      blocks: blocks ?? this.blocks,
+      itemCode: itemCode,
+      reply: clearReply ? null : reply,
+      fixEvidences: fixEvidences ?? this.fixEvidences,
       resolutionNote: resolutionNote ?? this.resolutionNote,
     );
   }

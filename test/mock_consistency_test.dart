@@ -139,15 +139,49 @@ void main() {
       expect(c.taskById(rtt.id)!.status, GmTaskStatus.done);
     });
 
-    test('issue flow: open → acknowledged → resolved', () {
+    GmEvidence shot({bool isVideo = false}) => GmEvidence(
+      id: 'e1',
+      capturedAt: DateTime(2026),
+      locationLabel: 'x',
+      coordinates: 'y',
+      source: 'camera',
+      isVideo: isVideo,
+    );
+
+    test('issue flow: open → acknowledged → in review with a photo', () {
       final c = GmController();
-      final issue = c.issues.firstWhere((i) => i.status == GmIssueStatus.open);
-      c.resolveIssue(issueId: issue.id); // not allowed from open
-      expect(c.issueById(issue.id)!.status, GmIssueStatus.open);
-      c.acknowledgeIssue(issue.id);
-      expect(c.issueById(issue.id)!.status, GmIssueStatus.acknowledged);
-      c.resolveIssue(issueId: issue.id);
-      expect(c.issueById(issue.id)!.isResolved, isTrue);
+      final id = c.issues.firstWhere((i) => i.status == GmIssueStatus.open).id;
+      // Not from open, and never without a photo of the fixed state.
+      expect(c.submitForReview(issueId: id, evidences: [shot()]), isFalse);
+      c.acknowledgeIssue(id);
+      expect(c.submitForReview(issueId: id, evidences: const []), isFalse);
+      expect(
+        c.submitForReview(issueId: id, evidences: [shot(isVideo: true)]),
+        isFalse,
+      );
+      expect(c.issueById(id)!.status, GmIssueStatus.acknowledged);
+      expect(c.submitForReview(issueId: id, evidences: [shot()]), isTrue);
+      expect(c.issueById(id)!.isInReview, isTrue);
+      // Waiting for the GPM: neither sent again nor blocked.
+      expect(c.canEscalate(c.issueById(id)!), isFalse);
+      expect(c.submitForReview(issueId: id, evidences: [shot()]), isFalse);
+    });
+
+    test('a blocked issue climbs one level and keeps every reason', () {
+      final sup = GmController(scenario: SupervisorMockData.scenario);
+      final power = sup.issueById('sv-iss-10')!;
+      expect(power.isBlockedBelow, isTrue);
+      sup.escalateIssue(issueId: power.id, reason: '  ');
+      expect(sup.issueById(power.id)!.isEscalated, isFalse);
+      sup.escalateIssue(issueId: power.id, reason: 'No spare board');
+      final sent = sup.issueById(power.id)!;
+      expect(sent.escalatedTo, 'GM');
+      expect(sent.blocks.map((b) => b.role), ['Camp Manager', 'Supervisor']);
+      // The GM gets what the Supervisor sent up, with both reasons.
+      final gm = GmController().issueById('sv-iss-5')!;
+      expect(gm.assignedToMe, isTrue);
+      expect(gm.isBlockedBelow, isTrue);
+      expect(gm.blocks, hasLength(2));
     });
 
     test('only roles with announcement.publish can publish', () {

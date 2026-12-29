@@ -4,6 +4,8 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>HAJJ 360 uses the camera to capture task and issue photo evidence.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>HAJJ 360 records sound with the short videos of a fixed issue.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>HAJJ 360 lets you attach photos from your library as evidence.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

@@ -108,7 +108,7 @@ void main() {
         await tester.tap(ackBtn);
         await _advance(tester);
         expect(
-          find.byKey(const Key('issue_mark_resolved_button')),
+          find.byKey(const Key('issue_send_fix_button')),
           findsOneWidget,
         );
 
@@ -126,7 +126,7 @@ void main() {
         );
         await tester.tap(find.byKey(const Key('issue_confirm_escalate_button')));
         await _advance(tester);
-        final sentFinder = find.text('Sent to GPM');
+        final sentFinder = find.text('Blocked · with GPM');
         await tester.scrollUntilVisible(
           sentFinder,
           -200,

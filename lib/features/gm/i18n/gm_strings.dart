@@ -146,10 +146,10 @@ class GmStrings {
   String get signedOutMockToast => isAr
       ? 'تم تسجيل الخروج (الوضع التجريبي)'
       : 'Signed out (Mock Preview Mode)';
-  String get issueResolvedToast =>
-      isAr ? 'تم تعيين البلاغ كمحلول' : 'Issue marked as resolved';
+  String get issueInReviewToast =>
+      isAr ? 'تم الإرسال للاعتماد' : 'Sent for approval';
   String get issueEscalatedToast =>
-      isAr ? 'تم إرسال البلاغ إلى $upline' : 'Issue sent to $upline';
+      isAr ? 'تم إرسال البلاغ إلى ${roleLabel(upline)}' : 'Issue sent to $upline';
   String get finishChecklistFirst => isAr
       ? 'أكمل جميع بنود القائمة لإرسال المهمة مع الصورة.'
       : 'Tick every checklist item to submit the task with a photo.';
@@ -191,7 +191,8 @@ class GmStrings {
         return severityLow;
     }
   }
-  String get statusEscalated => isAr ? 'مُصعّد' : 'Escalated';
+  String get statusBlocked => isAr ? 'متعذّر' : 'Blocked';
+  String get statusInReview => isAr ? 'قيد المراجعة' : 'In review';
   String get noIssuesMatch =>
       isAr ? 'لا توجد بلاغات مطابقة للتصفية' : 'No issues match current filters';
 
@@ -205,8 +206,10 @@ class GmStrings {
         return isAr ? 'تم الاستلام' : 'Acknowledged';
       case GmIssueStatus.inProgress:
         return isAr ? 'قيد المعالجة' : 'In progress';
+      case GmIssueStatus.inReview:
+        return statusInReview;
       case GmIssueStatus.resolved:
-        return isAr ? 'تم الحل' : 'Resolved';
+        return isAr ? 'مكتمل' : 'Completed';
       case GmIssueStatus.closed:
         return isAr ? 'مغلق' : 'Closed';
       case GmIssueStatus.rejected:
@@ -214,11 +217,25 @@ class GmStrings {
     }
   }
 
-  /// Status line of an issue, naming where it was sent when escalated.
+  /// Role name in the current language; abbreviations stay as they are.
+  String roleLabel(String role) => !isAr
+      ? role
+      : switch (role) {
+          'Camp Manager' => 'مدير المخيم',
+          'Supervisor' => 'المشرف',
+          'Amir' => 'الأمير',
+          _ => role,
+        };
+
+  /// Status line of an issue, naming who has it when it is blocked.
   String issueStateLabel(GmIssue issue) {
     final target = issue.escalatedTo;
     if (issue.isEscalated && target != null) {
-      return isAr ? 'مُرسل إلى $target' : 'Sent to $target';
+      return isAr ? 'متعذّر · لدى ${roleLabel(target)}' : 'Blocked · with $target';
+    }
+    if (issue.isBlockedBelow) {
+      final from = roleLabel(issue.blocks.last.role);
+      return isAr ? 'متعذّر · من $from' : 'Blocked · from $from';
     }
     return issueStatusLabel(issue.status);
   }
@@ -230,22 +247,34 @@ class GmStrings {
   String get photosLabel => isAr ? 'صور البلاغ' : 'Photos';
   String get callContractor => isAr ? 'اتصال بالمقاول' : 'Call Contractor';
   String get callReporter => isAr ? 'اتصال بالمُبلّغ' : 'Call Reporter';
-  String get markResolved => isAr ? 'تعيين كمحلول' : 'Mark as Resolved';
+  String get sendForApproval => isAr ? 'إرسال للاعتماد' : 'Send for approval';
+  String get markBlocked => isAr ? 'متعذّر الحل' : 'Blocked';
+  String get sentUpLabel => isAr ? 'أُرسل للأعلى' : 'Sent up';
+  String get sentBackLabel =>
+      isAr ? 'أعاده GPM للتصحيح' : 'Sent back by the GPM';
+  String get solutionLabel => isAr ? 'الحل من GPM' : 'Solution from the GPM';
+  String get fixedStateLabel => isAr ? 'بعد الإصلاح' : 'After the fix';
+  String get addPhoto => isAr ? 'إضافة صورة' : 'Add photo';
+  String get addVideo => isAr ? 'إضافة فيديو' : 'Add video';
+  String get videoAdded => isAr ? 'تمت إضافة الفيديو' : 'Video added';
+  String get videoFailed =>
+      isAr ? 'تعذّر فتح الفيديو.' : 'Could not open the video.';
+  String get requiredShort => isAr ? 'مطلوب' : 'Required';
+  String get optionalShort => isAr ? 'اختياري' : 'Optional';
+  String get removeLabel => isAr ? 'إزالة' : 'Remove';
+  String get fixNoteHint =>
+      isAr ? 'ما الذي تم إصلاحه؟ (اختياري)' : 'What was fixed? (optional)';
   String get acknowledgeIssue => isAr ? 'استلام البلاغ' : 'Acknowledge';
   String get startIssueWork => isAr ? 'بدء المعالجة' : 'Start work';
   String get issueAcknowledgedToast =>
       isAr ? 'تم استلام البلاغ' : 'Issue acknowledged';
   String get issueStartedToast =>
       isAr ? 'بدأت معالجة البلاغ' : 'Work on the issue started';
-  String get sendToGpm => isAr ? 'إرسال إلى $upline' : 'Send to $upline';
+  String get sendToGpm => isAr ? 'إرسال إلى ${roleLabel(upline)}' : 'Send to $upline';
   String get escalateReasonTitle =>
-      isAr ? 'إرسال البلاغ إلى $upline' : 'Send Issue to $upline';
-  String get escalateReasonHint => isAr
-      ? 'اذكر سبب عدم إمكانية الحل على مستواك (مطلوب)...'
-      : 'Enter reason for escalation to $upline (required)...';
-  String get confirmEscalate => isAr ? 'إرسال إلى $upline' : 'Send to $upline';
-  String get escalationReasonLabel =>
-      isAr ? 'سبب التصعيد' : 'Escalation reason';
+      isAr ? 'لماذا يتعذّر الحل؟' : 'Why can it not be solved?';
+  String get escalateReasonHint => isAr ? 'اكتب السبب' : 'Write the reason';
+  String get confirmEscalate => isAr ? 'إرسال إلى ${roleLabel(upline)}' : 'Send to $upline';
 
   // Team screen
   String get myTeamTitle => isAr ? 'فريقي' : 'My Team';
