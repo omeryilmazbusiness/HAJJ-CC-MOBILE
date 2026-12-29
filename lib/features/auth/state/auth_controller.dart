@@ -226,7 +226,7 @@ class MockGmAuthController extends AuthController {
   static const UserProfile _mockSupervisorUser = UserProfile(
     id: 'sup-iraq-1',
     email: 'omar.khalifa@emaar.sa',
-    phone: '+966 55 110 2202',
+    phone: '+966 12 555 0102',
     fullName: 'Omar Khalifa',
     status: 'active',
     passwordChangeRequired: false,
@@ -248,7 +248,7 @@ class MockGmAuthController extends AuthController {
   static const UserProfile _mockCampManagerUser = UserProfile(
     id: 'cm-camp3-1',
     email: 'ibrahim.kaya@emaar.sa',
-    phone: '+966 55 220 3302',
+    phone: '+966 12 555 0101',
     fullName: 'Ibrahim Kaya',
     status: 'active',
     passwordChangeRequired: false,
@@ -270,7 +270,7 @@ class MockGmAuthController extends AuthController {
   static const UserProfile _mockAmirUser = UserProfile(
     id: 'amir-camp3-c-1',
     email: 'khaled.nasser@emaar.sa',
-    phone: '+966 55 330 4411',
+    phone: '+966 12 555 0103',
     fullName: 'Khaled Nasser',
     status: 'active',
     passwordChangeRequired: false,
@@ -292,7 +292,7 @@ class MockGmAuthController extends AuthController {
   static const UserProfile _mockGmUser = UserProfile(
     id: 'gm-arafat-1',
     email: 'faisal.alharbi@emaar.sa',
-    phone: '+966 50 400 2001',
+    phone: '+966 12 555 0104',
     fullName: 'Faisal Al-Harbi',
     status: 'active',
     passwordChangeRequired: false,

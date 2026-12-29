@@ -4,7 +4,10 @@ import '../../../../core/i18n/app_locale.dart';
 import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
+import '../widgets/gm_call.dart';
+import '../widgets/gm_motion.dart';
 import '../widgets/gm_scaffold_bg.dart';
+import 'gm_send_fix_page.dart';
 
 class GmIssueDetailPage extends StatelessWidget {
   const GmIssueDetailPage({
@@ -20,12 +23,30 @@ class GmIssueDetailPage extends StatelessWidget {
   final LocaleController localeController;
   final VoidCallback onOpenAnnouncements;
 
-  void _mockCall(BuildContext context, String name, String phone) {
+  void _call(BuildContext context, String name, String phone) {
     final s = GmStrings.of(
       localeController.locale,
       upline: controller.viewer.reportsToRole,
     );
-    showGmToast(context, s.callingToast(name, phone));
+    gmCall(context, s, name, phone);
+  }
+
+  Future<void> _sendFix(BuildContext context, GmIssue issue) async {
+    final sent = await Navigator.of(context).push<bool>(
+      gmRoute<bool>(
+        GmSendFixPage(
+          issueId: issue.id,
+          controller: controller,
+          localeController: localeController,
+        ),
+      ),
+    );
+    if (sent == true && context.mounted) {
+      showGmToast(
+        context,
+        GmStrings.of(localeController.locale).issueInReviewToast,
+      );
+    }
   }
 
   Future<void> _openEscalateSheet(BuildContext context, GmIssue issue) async {
@@ -54,7 +75,9 @@ class GmIssueDetailPage extends StatelessWidget {
         );
         final severityColor = issue.isResolved
             ? GmColors.emerald
-            : issue.isEscalated
+            : issue.isInReview
+            ? GmColors.sky
+            : issue.isEscalated || issue.isBlockedBelow
             ? GmColors.purple
             : GmColors.severityColor(issue.severity);
 
@@ -120,8 +143,43 @@ class GmIssueDetailPage extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (issue.itemCode != null) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.qr_code_2_rounded,
+                            size: 18,
+                            color: GmColors.sky,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            issue.itemCode!,
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.4,
+                              color: GmColors.sky,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 16),
 
+                    if (issue.reply != null) ...[
+                      _NoteStrip(
+                        label: issue.reply!.isSolution
+                            ? s.solutionLabel
+                            : s.sentBackLabel,
+                        text: s.isAr ? issue.reply!.textAr : issue.reply!.text,
+                        color: issue.reply!.isSolution
+                            ? GmColors.emerald
+                            : GmColors.amber,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     // Description
                     GmGlassCard(
                       child: Column(
@@ -147,31 +205,23 @@ class GmIssueDetailPage extends StatelessWidget {
                       ),
                     ),
 
-                    if (issue.escalationReason != null) ...[
-                      const SizedBox(height: 12),
-                      GmGlassCard(
-                        borderColor: GmColors.purple.withValues(alpha: 0.45),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.escalationReasonLabel,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: GmColors.purple,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              issue.escalationReason!,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                color: GmColors.textPrimary,
-                              ),
-                            ),
-                          ],
+                    if (issue.blocks.isNotEmpty) ...[
+                      const SizedBox(height: 18),
+                      Text(
+                        controller.canManageIssues
+                            ? s.statusBlocked
+                            : s.sentUpLabel,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: GmColors.textPrimary,
                         ),
+                      ),
+                      const SizedBox(height: 10),
+                      _BlockPath(
+                        blocks: issue.blocks,
+                        waitingFor: issue.escalatedTo,
+                        strings: s,
                       ),
                     ],
 
@@ -243,6 +293,40 @@ class GmIssueDetailPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 18),
 
+                    if (issue.fixEvidences.isNotEmpty) ...[
+                      Text(
+                        s.fixedStateLabel,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: GmColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 118,
+                        child: ListView(
+                          key: const Key('issue_fix_evidence'),
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            for (final e in issue.fixEvidences)
+                              GmEvidenceTile(evidence: e),
+                          ],
+                        ),
+                      ),
+                      if (issue.resolutionNote != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          issue.resolutionNote!,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            color: GmColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                    ],
+
                     // Contractor & Reporter cards with direct Call actions
                     GmGlassCard(
                       child: Column(
@@ -280,7 +364,7 @@ class GmIssueDetailPage extends StatelessWidget {
                                 ),
                               ),
                               FilledButton.icon(
-                                onPressed: () => _mockCall(
+                                onPressed: () => _call(
                                   context,
                                   issue.contractorName,
                                   issue.contractorPhone,
@@ -336,7 +420,7 @@ class GmIssueDetailPage extends StatelessWidget {
                                 ),
                               ),
                               OutlinedButton.icon(
-                                onPressed: () => _mockCall(
+                                onPressed: () => _call(
                                   context,
                                   issue.reporterName,
                                   issue.reporterPhone,
@@ -364,35 +448,34 @@ class GmIssueDetailPage extends StatelessWidget {
 
                     const SizedBox(height: 22),
 
-                    // Backend QMS flow: open → acknowledged → in_progress →
-                    // resolved (qms.issue.manage).
-                    if (!issue.isResolved && controller.canManageIssues) ...[
+                    // open → acknowledged → sent for the GPM's approval with
+                    // a photo of the fixed state (qms.issue.manage).
+                    if (issue.isActionable && controller.canManageIssues) ...[
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
                           key: Key(
                             issue.status == GmIssueStatus.open
                                 ? 'issue_acknowledge_button'
-                                : 'issue_mark_resolved_button',
+                                : 'issue_send_fix_button',
                           ),
                           onPressed: () {
                             if (issue.status == GmIssueStatus.open) {
                               controller.acknowledgeIssue(issue.id);
                               showGmToast(context, s.issueAcknowledgedToast);
                             } else {
-                              controller.resolveIssue(issueId: issue.id);
-                              showGmToast(context, s.issueResolvedToast);
+                              _sendFix(context, issue);
                             }
                           },
                           icon: Icon(
                             issue.status == GmIssueStatus.open
                                 ? Icons.task_alt_rounded
-                                : Icons.check_circle_outline_rounded,
+                                : Icons.add_a_photo_outlined,
                           ),
                           label: Text(
                             issue.status == GmIssueStatus.open
                                 ? s.acknowledgeIssue
-                                : s.markResolved,
+                                : s.sendForApproval,
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           style: FilledButton.styleFrom(
@@ -407,18 +490,24 @@ class GmIssueDetailPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                     ],
-                    // Send up to the direct superior: issue managers, or
-                    // the reporter of the issue (an Amir to the Camp
-                    // Manager).
+                    // Cannot be solved here: goes up to the direct superior.
+                    // An Amir sends their own report to the Camp Manager.
                     if (controller.canEscalate(issue))
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
                           key: const Key('issue_send_to_gpm_button'),
                           onPressed: () => _openEscalateSheet(context, issue),
-                          icon: const Icon(Icons.north_east_rounded, size: 18),
+                          icon: Icon(
+                            controller.canManageIssues
+                                ? Icons.block_rounded
+                                : Icons.north_east_rounded,
+                            size: 18,
+                          ),
                           label: Text(
-                            s.sendToGpm,
+                            controller.canManageIssues
+                                ? s.markBlocked
+                                : s.sendToGpm,
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                           style: OutlinedButton.styleFrom(
@@ -505,7 +594,7 @@ class _EscalateIssueSheetState extends State<_EscalateIssueSheet> {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  const Icon(Icons.north_east_rounded, color: GmColors.purple),
+                  const Icon(Icons.block_rounded, color: GmColors.purple),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -600,6 +689,172 @@ class _IssueBadge extends StatelessWidget {
           letterSpacing: 0.6,
           color: color,
         ),
+      ),
+    );
+  }
+}
+
+/// A short message with a coloured edge, such as the GPM's answer.
+class _NoteStrip extends StatelessWidget {
+  const _NoteStrip({
+    required this.label,
+    required this.text,
+    required this.color,
+  });
+
+  final String label;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 0, 4),
+      decoration: BoxDecoration(
+        border: BorderDirectional(start: BorderSide(color: color, width: 3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            text,
+            style: const TextStyle(
+              fontSize: 14.5,
+              height: 1.45,
+              color: GmColors.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Who could not solve the issue and why, from the lowest role up, and who
+/// has it now.
+class _BlockPath extends StatelessWidget {
+  const _BlockPath({
+    required this.blocks,
+    required this.waitingFor,
+    required this.strings,
+  });
+
+  final List<GmIssueBlock> blocks;
+  final String? waitingFor;
+  final GmStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = waitingFor;
+    return Column(
+      key: const Key('issue_block_path'),
+      children: [
+        for (final (i, b) in blocks.indexed)
+          _step(
+            title: strings.roleLabel(b.role),
+            time: b.timeLabel,
+            text: strings.isAr ? b.reasonAr : b.reason,
+            filled: true,
+            last: target == null && i == blocks.length - 1,
+          ),
+        if (target != null)
+          _step(title: strings.roleLabel(target), filled: false, last: true),
+      ],
+    );
+  }
+
+  Widget _step({
+    required String title,
+    required bool filled,
+    required bool last,
+    String? time,
+    String? text,
+  }) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 14,
+            child: Column(
+              children: [
+                const SizedBox(height: 4),
+                Container(
+                  width: 11,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: filled ? GmColors.purple : null,
+                    border: Border.all(color: GmColors.purple, width: 2),
+                  ),
+                ),
+                if (!last)
+                  Expanded(
+                    child: Container(
+                      width: 1.5,
+                      color: GmColors.purple.withValues(alpha: 0.35),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: last ? 0 : 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: filled
+                                ? GmColors.textPrimary
+                                : GmColors.purple,
+                          ),
+                        ),
+                      ),
+                      if (time != null)
+                        Text(
+                          time,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: GmColors.textMuted,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (text != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      text,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        height: 1.4,
+                        color: GmColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

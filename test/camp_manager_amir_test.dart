@@ -6,7 +6,9 @@ import 'package:hajj_cc_mobile/features/amir/presentation/amir_report_issue_page
 import 'package:hajj_cc_mobile/features/auth/state/auth_controller.dart';
 import 'package:hajj_cc_mobile/features/camp_manager/data/camp_manager_mock_data.dart';
 import 'package:hajj_cc_mobile/features/gm/models/gm_models.dart';
+import 'package:hajj_cc_mobile/features/gm/presentation/pages/gm_send_fix_page.dart';
 import 'package:hajj_cc_mobile/features/gm/state/gm_controller.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The shells run looping background animations, so pumpAndSettle never
@@ -227,6 +229,64 @@ void main() {
       expect(find.text('Reports to · Supervisor'), findsOneWidget);
       expect(find.text('Camp Mgrs'), findsNothing);
       expect(find.text('Khaled Nasser'), findsOneWidget);
+    });
+  });
+
+  group('sending a fix for approval', () {
+    testWidgets('needs a photo; the video and the note are optional', (
+      tester,
+    ) async {
+      _phoneSize(tester);
+      final c = GmController(scenario: CampManagerMockData.scenario);
+      bool? sent;
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  sent = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => GmSendFixPage(
+                        issueId: 'cm-iss-1',
+                        controller: c,
+                        localeController: LocaleController(),
+                        captureEvidence: (_, location) async =>
+                            _fakePhoto(location),
+                        pickVideo: () async => XFile('fix.mp4'),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await _advance(tester);
+      final send = find.byKey(const Key('fix_send_button'));
+
+      await tester.tap(find.byKey(const Key('fix_add_video')));
+      await _advance(tester, 3);
+      expect(find.text('Video added'), findsOneWidget);
+      await tester.ensureVisible(send);
+      await tester.tap(send);
+      await _advance(tester, 3);
+      expect(sent, isNull);
+      expect(c.issueById('cm-iss-1')!.isInReview, isFalse);
+
+      await tester.tap(find.byKey(const Key('fix_add_photo')));
+      await _advance(tester, 3);
+      await tester.ensureVisible(send);
+      await tester.tap(send);
+      await _advance(tester);
+      expect(sent, isTrue);
+      final issue = c.issueById('cm-iss-1')!;
+      expect(issue.isInReview, isTrue);
+      expect(issue.fixEvidences, hasLength(2));
     });
   });
 

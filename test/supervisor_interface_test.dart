@@ -49,7 +49,7 @@ void main() {
       final issues = s.issues();
       expect(tasks.where((t) => t.assignedToMe).length, 3);
       expect(tasks.where((t) => !t.assignedToMe).length, 10);
-      expect(issues.where((i) => i.assignedToMe).length, 3);
+      expect(issues.where((i) => i.assignedToMe).length, 4);
       expect(issues.where((i) => !i.assignedToMe).length, 6);
       expect(s.team().length, 8);
       expect(s.totalCamps, 4);
@@ -83,7 +83,7 @@ void main() {
         // Issues: camp tabs instead of region tabs
         await tester.tap(find.byKey(const Key('gm_nav_2')));
         await _advance(tester);
-        expect(find.text('In my region · 9 open'), findsOneWidget);
+        expect(find.text('In my region · 10 open'), findsOneWidget);
         expect(find.byKey(const Key('issues_camp_filter')), findsOneWidget);
         expect(find.text('All camps'), findsOneWidget);
         expect(find.text('All regions'), findsNothing);

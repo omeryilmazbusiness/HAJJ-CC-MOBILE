@@ -4,6 +4,7 @@ import '../../../../core/i18n/app_locale.dart';
 import '../../i18n/gm_strings.dart';
 import '../../models/gm_models.dart';
 import '../../state/gm_controller.dart';
+import '../widgets/gm_call.dart';
 import '../widgets/gm_scaffold_bg.dart';
 
 /// Team Member profile page matching Page 5 of the design PDF.
@@ -25,9 +26,9 @@ class GmTeamMemberPage extends StatelessWidget {
   final VoidCallback onOpenAnnouncements;
   final ValueChanged<GmTask> onOpenTask;
 
-  void _mockCall(BuildContext context, GmTeamMember member) {
+  void _call(BuildContext context, GmTeamMember member) {
     final s = GmStrings.of(localeController.locale);
-    showGmToast(context, s.callingToast(member.name, member.phone));
+    gmCall(context, s, member.name, member.phone);
   }
 
   Future<void> _openMessageSheet(
@@ -136,7 +137,7 @@ class GmTeamMemberPage extends StatelessWidget {
                           icon: Icons.phone_outlined,
                           label: s.actionCall,
                           color: GmColors.emerald,
-                          onTap: () => _mockCall(context, member),
+                          onTap: () => _call(context, member),
                         ),
                         _ActionIconButton(
                           icon: Icons.chat_bubble_outline_rounded,

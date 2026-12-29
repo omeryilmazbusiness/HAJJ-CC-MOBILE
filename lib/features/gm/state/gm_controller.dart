@@ -12,8 +12,9 @@ import '../models/gm_models.dart';
 ///   (`task.submit_test`, `media.upload`) and verify ready-to-test tasks of
 ///   the team (`task.verify`). Only GPM creates or assigns tasks.
 /// - Tick checklists (`checklist.submit`).
-/// - Acknowledge, progress and resolve QMS issues (`qms.issue.manage`), and
-///   send them up to the direct superior (mock-only, no backend action yet).
+/// - Acknowledge QMS issues (`qms.issue.manage`), send the fix for the GPM's
+///   approval, or mark them blocked so they go up to the direct superior
+///   (both mock-only, no backend action yet).
 /// - Publish announcements to the own scope when the role has
 ///   `announcement.publish` (Sector GM; not Region Supervisor).
 class GmController extends ChangeNotifier {
@@ -297,18 +298,34 @@ class GmController extends ChangeNotifier {
         : i,
   );
 
-  /// acknowledged/in_progress → resolved.
-  void resolveIssue({required String issueId, String? note}) => _setIssue(
-    issueId,
-    (i) =>
-        i.status == GmIssueStatus.acknowledged ||
-            i.status == GmIssueStatus.inProgress
-        ? i.copyWith(
-            status: GmIssueStatus.resolved,
-            resolutionNote: note?.trim().isEmpty ?? true ? null : note!.trim(),
-          )
-        : i,
-  );
+  /// acknowledged/in_progress → in_review, with at least one photo of the
+  /// fixed state. The GPM then completes it or sends it back. Returns false
+  /// when the issue may not be sent or no photo is attached.
+  bool submitForReview({
+    required String issueId,
+    required List<GmEvidence> evidences,
+    String? note,
+  }) {
+    final issue = issueById(issueId);
+    if (issue == null ||
+        !canManageIssues ||
+        !issue.isActionable ||
+        issue.status == GmIssueStatus.open ||
+        !evidences.any((e) => !e.isVideo)) {
+      return false;
+    }
+    final text = note?.trim() ?? '';
+    _setIssue(
+      issueId,
+      (i) => i.copyWith(
+        status: GmIssueStatus.inReview,
+        fixEvidences: List.unmodifiable(evidences),
+        resolutionNote: text.isEmpty ? null : text,
+        clearReply: true,
+      ),
+    );
+    return true;
+  }
 
   /// Whether the viewer reported [issue] themselves.
   bool reportedByMe(GmIssue issue) => issue.reporterName == viewer.name;
@@ -317,19 +334,25 @@ class GmController extends ChangeNotifier {
   /// manager, or the reporter of the issue (an Amir sends their own report
   /// to the Camp Manager). Mock-only: the backend has no escalation action.
   bool canEscalate(GmIssue issue) =>
-      !issue.isResolved &&
-      !issue.isEscalated &&
+      issue.isActionable &&
       (canManageIssues ||
           (reportedByMe(issue) && viewer.can(GmPermission.qmsIssueCreate)));
 
-  /// Sends an issue up to the viewer's superior with a mandatory reason.
+  /// Marks an issue as blocked with a mandatory reason and sends it up to the
+  /// viewer's superior.
   void escalateIssue({required String issueId, required String reason}) {
     if (reason.trim().isEmpty) return;
     final idx = _issues.indexWhere((i) => i.id == issueId);
     if (idx == -1 || !canEscalate(_issues[idx])) return;
     _issues[idx] = _issues[idx].copyWith(
       escalatedTo: viewer.reportsToRole,
-      escalationReason: reason.trim(),
+      blocks: [
+        ..._issues[idx].blocks,
+        GmIssueBlock(
+          role: viewer.roleShort.split(' · ').first,
+          reason: reason.trim(),
+        ),
+      ],
     );
     notifyListeners();
   }
