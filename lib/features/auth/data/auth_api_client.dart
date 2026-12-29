@@ -104,7 +104,8 @@ class AuthApiClient {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final rawCode = parsed?['code'] as String?;
       final message =
-          parsed?['message'] as String? ?? 'Request failed (${response.statusCode}).';
+          parsed?['message'] as String? ??
+          'Request failed (${response.statusCode}).';
       final rawFields = parsed?['fields'];
       Map<String, String>? fields;
       if (rawFields is Map) {
@@ -296,10 +297,7 @@ class AuthApiClient {
     await _authenticatedRequest(
       '/api/v1/auth/password/change',
       method: 'POST',
-      body: {
-        'current_password': currentPassword,
-        'new_password': newPassword,
-      },
+      body: {'current_password': currentPassword, 'new_password': newPassword},
     );
   }
 

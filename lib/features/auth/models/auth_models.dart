@@ -47,7 +47,8 @@ class AuthApiError implements Exception {
   final Map<String, String>? fields;
 
   @override
-  String toString() => 'AuthApiError($code, status=$statusCode, message=$message)';
+  String toString() =>
+      'AuthApiError($code, status=$statusCode, message=$message)';
 }
 
 class TokensResponse {
@@ -74,16 +75,14 @@ class TokensResponse {
       accessExpiresAt: DateTime.parse(json['access_expires_at'] as String),
       refreshToken: json['refresh_token'] as String? ?? '',
       refreshExpiresAt: DateTime.parse(json['refresh_expires_at'] as String),
-      passwordChangeRequired: json['password_change_required'] as bool? ?? false,
+      passwordChangeRequired:
+          json['password_change_required'] as bool? ?? false,
     );
   }
 }
 
 class TenantInfo {
-  const TenantInfo({
-    required this.slug,
-    required this.name,
-  });
+  const TenantInfo({required this.slug, required this.name});
 
   final String slug;
   final String name;
@@ -173,7 +172,8 @@ class UserProfile {
       phone: json['phone'] as String?,
       fullName: json['full_name'] as String? ?? '',
       status: json['status'] as String? ?? '',
-      passwordChangeRequired: json['password_change_required'] as bool? ?? false,
+      passwordChangeRequired:
+          json['password_change_required'] as bool? ?? false,
       scopeVersion: (json['scope_version'] as num?)?.toInt() ?? 0,
       tenant: TenantInfo.fromJson(
         (json['tenant'] as Map<String, dynamic>?) ?? const <String, dynamic>{},
@@ -188,10 +188,7 @@ class UserProfile {
 }
 
 class LoginResult {
-  const LoginResult({
-    required this.tokens,
-    required this.profile,
-  });
+  const LoginResult({required this.tokens, required this.profile});
 
   final TokensResponse tokens;
   final UserProfile profile;

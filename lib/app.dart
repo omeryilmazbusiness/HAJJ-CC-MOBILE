@@ -2,19 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/config/app_config.dart';
 import 'core/i18n/app_locale.dart';
+import 'core/i18n/lang.dart';
 import 'core/theme/app_theme.dart';
-import 'features/amir/presentation/amir_shell_page.dart';
+import 'core/ui/motion.dart';
+import 'core/ui/parts.dart';
 import 'features/auth/data/auth_api_client.dart';
 import 'features/auth/data/token_store.dart';
 import 'features/auth/presentation/pages/authenticated_home_page.dart';
 import 'features/auth/presentation/pages/login_page.dart';
 import 'features/auth/presentation/pages/password_change_page.dart';
-import 'features/auth/models/auth_models.dart';
 import 'features/auth/state/auth_controller.dart';
 import 'features/auth/state/field_role.dart';
-import 'features/camp_manager/presentation/camp_manager_shell_page.dart';
-import 'features/gm/presentation/pages/gm_shell_page.dart';
-import 'features/supervisor/presentation/supervisor_shell_page.dart';
+import 'features/field/models/field_models.dart';
+import 'features/field/pages/field_shell.dart';
 
 class HajjMobileApp extends StatefulWidget {
   const HajjMobileApp({
@@ -51,6 +51,8 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
   AuthApiClient? _ownedApiClient;
   AuthController? _authController;
   late final LocaleController _localeController;
+  final _navigator = GlobalKey<NavigatorState>();
+  static const double _maxWidth = 480;
 
   @override
   void initState() {
@@ -88,10 +90,12 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
       _authController = AuthController(apiClient: _ownedApiClient!);
       _authController!.initialize();
     }
+    _authController!.addListener(_onAuth);
   }
 
   @override
   void dispose() {
+    _authController?.removeListener(_onAuth);
     if (_ownsAuthController) {
       _authController?.dispose();
     }
@@ -102,183 +106,131 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
     super.dispose();
   }
 
+  /// Pages above the shell close when the session ends.
+  void _onAuth() {
+    if (_authController!.phase != AuthPhase.authenticated) {
+      _navigator.currentState?.popUntil((r) => r.isFirst);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final listenables = <Listenable>[
-      _localeController,
-      ?_authController,
-    ];
     return AnimatedBuilder(
-      animation: Listenable.merge(listenables),
-      builder: (context, _) {
-        return MaterialApp(
-          title: 'HAJJ 360 — EMAAR',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.dark(),
-          home: _buildScreen(),
-        );
-      },
+      animation: Listenable.merge([_localeController, ?_authController]),
+      builder: (context, _) => MaterialApp(
+        navigatorKey: _navigator,
+        title: 'HAJJ 360',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.dark(arabic: _localeController.isRtl),
+        builder: _frame,
+        home: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 900),
+          switchInCurve: const Interval(.25, 1, curve: kEase),
+          switchOutCurve: const Interval(.45, 1, curve: Curves.easeOut),
+          transitionBuilder: _gate,
+          child: _buildScreen(),
+        ),
+      ),
     );
   }
 
-  Widget _shellFor(UserProfile user, AuthController auth) =>
-      _shellForUser(user, auth, _localeController);
-
-  Widget _buildScreen() {
-    final auth = _authController!;
-    if (_useMockGm) {
-      if (auth.phase == AuthPhase.authenticated) {
-        final mockAuth = auth as MockGmAuthController;
-        switch (mockAuth.demoRole) {
-          case MockDemoRole.regionSupervisor:
-            return SupervisorShellPage(
-              key: const ValueKey('mock-supervisor'),
-              localeController: _localeController,
-              onSignOut: auth.logout,
-            );
-          case MockDemoRole.campManager:
-            return CampManagerShellPage(
-              key: const ValueKey('mock-camp-manager'),
-              localeController: _localeController,
-              onSignOut: auth.logout,
-            );
-          case MockDemoRole.amir:
-            return AmirShellPage(
-              key: const ValueKey('mock-amir'),
-              localeController: _localeController,
-              onSignOut: auth.logout,
-            );
-          case MockDemoRole.sectorGm:
-            return GmShellPage(
-              key: const ValueKey('mock-gm'),
-              localeController: _localeController,
-              onSignOut: auth.logout,
-            );
-        }
-      }
-      return LoginPage(
-        authController: auth,
-        localeController: _localeController,
-      );
-    }
-    switch (auth.phase) {
-      case AuthPhase.initializing:
-        return _SessionCheckingScreen(
-          message: _localeController.strings.sessionChecking,
-        );
-      case AuthPhase.unauthenticated:
-        return LoginPage(
-          authController: auth,
-          localeController: _localeController,
-        );
-      case AuthPhase.passwordChangeRequired:
-        return PasswordChangePage(
-          authController: auth,
-          localeController: _localeController,
-        );
-      case AuthPhase.authenticated:
-        final user = auth.user;
-        if (user == null) {
-          return LoginPage(
-            authController: auth,
-            localeController: _localeController,
-          );
-        }
-        return _shellFor(user, auth);
-    }
-  }
-}
-
-/// Opens the field-leader interface of the signed-in user's role (on mock
-/// data, gated by the user's backend permissions); any other role gets the
-/// account overview.
-Widget _shellForUser(
-  UserProfile user,
-  AuthController auth,
-  LocaleController localeController,
-) {
-  switch (fieldLeaderRoleOf(user)) {
-    case FieldLeaderRole.sectorGm:
-      return GmShellPage(
-        key: ValueKey('gm-${user.id}'),
-        localeController: localeController,
-        permissions: user.permissions,
-        onSignOut: auth.logout,
-      );
-    case FieldLeaderRole.regionSupervisor:
-      return SupervisorShellPage(
-        key: ValueKey('supervisor-${user.id}'),
-        localeController: localeController,
-        permissions: user.permissions,
-        onSignOut: auth.logout,
-      );
-    case FieldLeaderRole.campManager:
-      return CampManagerShellPage(
-        key: ValueKey('camp-manager-${user.id}'),
-        localeController: localeController,
-        permissions: user.permissions,
-        onSignOut: auth.logout,
-      );
-    case FieldLeaderRole.amir:
-      return AmirShellPage(
-        key: ValueKey('amir-${user.id}'),
-        localeController: localeController,
-        permissions: user.permissions,
-        onSignOut: auth.logout,
-      );
-    case null:
-      return AuthenticatedHomePage(
-        user: user,
-        authController: auth,
-        localeController: localeController,
-      );
-  }
-}
-
-class _SessionCheckingScreen extends StatelessWidget {
-  const _SessionCheckingScreen({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bgRight,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0, -0.4),
-            radius: 1.0,
-            colors: [
-              AppColors.bgRadialCenter,
-              AppColors.bgRight,
-            ],
-          ),
-        ),
-        child: Center(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.accentSky,
-                ),
+  /// The language and its direction for every page, and the width of a phone
+  /// on wider screens.
+  Widget _frame(BuildContext context, Widget? child) {
+    final media = MediaQuery.of(context);
+    final width = media.size.width > _maxWidth ? _maxWidth : media.size.width;
+    return LangScope(
+      controller: _localeController,
+      child: Directionality(
+        textDirection: _localeController.textDirection,
+        child: ColoredBox(
+          color: AppColors.background,
+          child: Center(
+            child: SizedBox(
+              width: width,
+              child: MediaQuery(
+                data: media.copyWith(size: Size(width, media.size.height)),
+                child: ClipRect(child: child),
               ),
-              const SizedBox(width: 12),
-              Text(
-                message,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textMuted,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  /// Signing in flies through the radar into the app; signing out goes back.
+  static Widget _gate(Widget child, Animation<double> a) => FadeTransition(
+    key: child.key,
+    opacity: a,
+    child: ScaleTransition(
+      scale: Tween(
+        begin: child.key == const ValueKey('login') ? 1.35 : .86,
+        end: 1.0,
+      ).animate(a),
+      child: child,
+    ),
+  );
+
+  Widget _buildScreen() {
+    final auth = _authController!;
+    if (auth.phase == AuthPhase.initializing) {
+      return _SessionCheckingScreen(
+        key: const ValueKey('checking'),
+        message: _localeController.strings.sessionChecking,
+      );
+    }
+    if (auth.phase == AuthPhase.passwordChangeRequired) {
+      return PasswordChangePage(
+        key: const ValueKey('password'),
+        authController: auth,
+        localeController: _localeController,
+      );
+    }
+    final user = auth.user;
+    if (auth.phase == AuthPhase.unauthenticated || user == null) {
+      return LoginPage(
+        key: const ValueKey('login'),
+        authController: auth,
+        localeController: _localeController,
+      );
+    }
+    // The screens of the user's role, on sample data, with the actions their
+    // backend permissions allow; any other role gets the account overview.
+    final role = switch (fieldLeaderRoleOf(user)) {
+      FieldLeaderRole.sectorGm => Role.gm,
+      FieldLeaderRole.regionSupervisor => Role.sup,
+      FieldLeaderRole.campManager => Role.cm,
+      FieldLeaderRole.amir => Role.amir,
+      null => null,
+    };
+    if (role == null) {
+      return AuthenticatedHomePage(
+        key: ValueKey('home-${user.id}'),
+        user: user,
+        authController: auth,
+        localeController: _localeController,
+      );
+    }
+    return FieldShell(
+      key: ValueKey('${role.name}-${user.id}'),
+      role: role,
+      permissions: user.permissions,
+      onSignOut: auth.logout,
+    );
+  }
+}
+
+class _SessionCheckingScreen extends StatelessWidget {
+  const _SessionCheckingScreen({super.key, required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Ground(
+    child: Semantics(
+      label: message,
+      child: const Center(child: Radar(size: 170, fast: true)),
+    ),
+  );
 }

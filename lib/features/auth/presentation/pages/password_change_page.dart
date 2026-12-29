@@ -2,8 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/i18n/app_locale.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/ui/motion.dart';
+import '../../../../core/ui/parts.dart';
 import '../../models/auth_models.dart';
 import '../../state/auth_controller.dart';
+import '../widgets/auth_scroll.dart';
 
 class PasswordChangePage extends StatefulWidget {
   const PasswordChangePage({
@@ -25,6 +28,7 @@ class _PasswordChangePageState extends State<PasswordChangePage> {
   final _confirmController = TextEditingController();
 
   bool _submitting = false;
+  bool _show = false;
   String? _errorMessage;
 
   @override
@@ -84,174 +88,76 @@ class _PasswordChangePageState extends State<PasswordChangePage> {
   @override
   Widget build(BuildContext context) {
     final t = widget.localeController.strings;
-
-    return Directionality(
-      textDirection: widget.localeController.textDirection,
-      child: Scaffold(
-        backgroundColor: AppColors.bgRight,
-        body: Container(
-          decoration: const BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment(0, -0.4),
-              radius: 1.0,
-              colors: [
-                AppColors.bgRadialCenter,
-                AppColors.bgRight,
-              ],
+    Widget field(int order, String hint, TextEditingController c, String key) =>
+        Reveal(
+          order: order,
+          child: LineField(
+            fieldKey: Key(key),
+            icon: 'key',
+            hint: hint,
+            controller: c,
+            enabled: !_submitting,
+            obscure: !_show,
+            autofill: [
+              order == 2 ? AutofillHints.password : AutofillHints.newPassword,
+            ],
+            onChanged: (_) {
+              if (_errorMessage != null) setState(() => _errorMessage = null);
+            },
+            top: 8,
+            trailing: IconBtn(
+              'eye',
+              label: _show ? t.hidePasswordTooltip : t.showPasswordTooltip,
+              color: _show ? AppColors.sky : AppColors.muted,
+              size: 22,
+              onTap: () => setState(() => _show = !_show),
             ),
           ),
-          child: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  child: Container(
-                    padding: const EdgeInsets.all(28),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceCard,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.borderSubtle),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          t.passwordChangeTitle,
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w400,
-                            color: AppColors.textBright,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          t.passwordChangeSubtitle,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            height: 1.5,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        _buildPasswordField(
-                          label: t.currentPasswordLabel,
-                          controller: _currentController,
-                        ),
-                        const SizedBox(height: 16),
-                        _buildPasswordField(
-                          label: t.newPasswordLabel,
-                          controller: _newController,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          t.passwordRequirements,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: AppColors.textDim,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        _buildPasswordField(
-                          label: t.confirmPasswordLabel,
-                          controller: _confirmController,
-                        ),
-                        if (_errorMessage != null) ...[
-                          const SizedBox(height: 16),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(10),
-                              color: AppColors.feedbackErrorBg,
-                            ),
-                            child: Text(
-                              _errorMessage!,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: AppColors.feedbackErrorText,
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 22),
-                        SizedBox(
-                          height: 50,
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.accentSky,
-                              foregroundColor: AppColors.onAccent,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            onPressed: _submitting ? null : _submit,
-                            child: Text(
-                              _submitting
-                                  ? t.updatingPasswordButton
-                                  : t.updatePasswordButton,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextButton(
-                          onPressed: _submitting
-                              ? null
-                              : () => widget.authController.logout(),
-                          child: Text(
-                            t.signOut,
-                            style: const TextStyle(color: AppColors.textMuted),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+        );
 
-  Widget _buildPasswordField({
-    required String label,
-    required TextEditingController controller,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return AuthScroll(
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-            letterSpacing: 1.5,
-            color: AppColors.textMuted,
+        const SizedBox(height: 56),
+        const Reveal(
+          child: Center(
+            child: Disc(
+              'lock',
+              color: AppColors.sky,
+              size: 124,
+              iconSize: 50,
+              pulse: true,
+            ),
           ),
         ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: controller,
-          obscureText: true,
-          enabled: !_submitting,
-          style: const TextStyle(color: AppColors.textPrimary),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: AppColors.surfaceInputFill,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.borderSubtle),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.borderSubtle),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.borderFocus),
-            ),
+        const SizedBox(height: 18),
+        Reveal(
+          order: 1,
+          child: Text(
+            t.passwordChangeTitle,
+            textAlign: TextAlign.center,
+            style: type(27, weight: w600, color: AppColors.bright),
+          ),
+        ),
+        const SizedBox(height: 22),
+        field(
+          2,
+          t.currentPasswordLabel,
+          _currentController,
+          'password_current',
+        ),
+        field(3, t.newPasswordLabel, _newController, 'password_new'),
+        field(4, t.confirmPasswordLabel, _confirmController, 'password_repeat'),
+        const SizedBox(height: 12),
+        AuthFeedback(text: _errorMessage, isError: true),
+        const Spacer(),
+        const SizedBox(height: 16),
+        Reveal(
+          order: 5,
+          child: Btn(
+            key: const Key('password_change_submit'),
+            label: t.updatePasswordButton,
+            busy: _submitting,
+            onTap: _submit,
           ),
         ),
       ],
