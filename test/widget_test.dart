@@ -9,6 +9,8 @@ import 'package:hajj_cc_mobile/features/auth/data/auth_api_client.dart';
 import 'package:hajj_cc_mobile/features/auth/data/token_store.dart';
 import 'package:hajj_cc_mobile/features/auth/models/auth_models.dart';
 import 'package:hajj_cc_mobile/features/auth/state/auth_controller.dart';
+import 'package:hajj_cc_mobile/features/field/models/field_models.dart';
+import 'package:hajj_cc_mobile/features/field/pages/field_shell.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -224,12 +226,9 @@ void main() {
       final localeController = LocaleController();
 
       await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(disableAnimations: true),
-          child: HajjMobileApp(
-            authController: authController,
-            localeController: localeController,
-          ),
+        HajjMobileApp(
+          authController: authController,
+          localeController: localeController,
         ),
       );
       await tester.pumpAndSettle();
@@ -239,7 +238,13 @@ void main() {
       await tester.ensureVisible(submitButton);
       await tester.tap(submitButton);
       await tester.pump();
-      expect(find.byKey(const Key('login_feedback_banner')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('login_feedback_banner')),
+          matching: find.byType(Text),
+        ),
+        findsOneWidget,
+      );
 
       // Switch to Arabic and back to English
       final arButton = find.byKey(const Key('lang_ar_button'));
@@ -280,20 +285,10 @@ void main() {
     });
 
     for (final c in [
-      (role: 'Sector GM', level: 20, scope: 'sector', shows: 'GM · Arafat'),
-      (
-        role: 'Region Supervisor',
-        level: 30,
-        scope: 'region',
-        shows: 'Supervisor · Iraq',
-      ),
-      (
-        role: 'Camp Manager',
-        level: 40,
-        scope: 'camp',
-        shows: 'Camp Manager · Camp 3',
-      ),
-      (role: 'Amir', level: 50, scope: 'block', shows: 'My tasks'),
+      (role: 'Sector GM', level: 20, scope: 'sector', shows: Role.gm),
+      (role: 'Region Supervisor', level: 30, scope: 'region', shows: Role.sup),
+      (role: 'Camp Manager', level: 40, scope: 'camp', shows: Role.cm),
+      (role: 'Amir', level: 50, scope: 'block', shows: Role.amir),
     ]) {
       testWidgets('backend sign-in as ${c.role} opens its mock interface', (
         tester,
@@ -333,13 +328,8 @@ void main() {
             httpClient: mockHttp,
           ),
         );
-        await tester.pumpWidget(
-          MediaQuery(
-            data: const MediaQueryData(disableAnimations: true),
-            child: HajjMobileApp(authController: authController),
-          ),
-        );
-        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpWidget(HajjMobileApp(authController: authController));
+        await tester.pumpAndSettle();
         await tester.enterText(
           find.byKey(const Key('login_identifier_field')),
           'leader@emaar.sa',
@@ -350,11 +340,16 @@ void main() {
         );
         final submit = find.byKey(const Key('login_submit_button'));
         await tester.ensureVisible(submit);
+        await tester.pump();
         await tester.tap(submit);
         for (var i = 0; i < 15; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
-        expect(find.text(c.shows), findsWidgets);
+        final shell = tester.widget<FieldShell>(find.byType(FieldShell));
+        expect(shell.role, c.shows);
+        expect(shell.permissions, ['task.read.subtree']);
+        // A read-only account is not offered the actions.
+        expect(find.byKey(const Key('report')), findsNothing);
         // No demo accounts when signing in against the backend.
         expect(find.byKey(const Key('login_demo_supervisor')), findsNothing);
         authController.dispose();
@@ -376,12 +371,7 @@ void main() {
         }),
       );
       final authController = AuthController(apiClient: apiClient);
-      await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(disableAnimations: true),
-          child: HajjMobileApp(authController: authController),
-        ),
-      );
+      await tester.pumpWidget(HajjMobileApp(authController: authController));
       await tester.pump(const Duration(milliseconds: 300));
       expect(authController.phase, AuthPhase.unauthenticated);
       expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
@@ -400,12 +390,7 @@ void main() {
       );
       expect(authController.phase, AuthPhase.unauthenticated);
       expect(authController.user, isNull);
-      await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(disableAnimations: true),
-          child: HajjMobileApp(authController: authController),
-        ),
-      );
+      await tester.pumpWidget(HajjMobileApp(authController: authController));
       await tester.pump(const Duration(milliseconds: 300));
       expect(authController.phase, AuthPhase.unauthenticated);
       expect(find.byKey(const Key('login_submit_button')), findsOneWidget);

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../../gm/models/gm_models.dart';
+import '../../field/models/permissions.dart';
 import '../data/auth_api_client.dart';
 import '../models/auth_models.dart';
 
@@ -40,8 +40,8 @@ class AuthController extends ChangeNotifier {
 
       final nextPhase =
           tokens.passwordChangeRequired || profile.passwordChangeRequired
-              ? AuthPhase.passwordChangeRequired
-              : AuthPhase.authenticated;
+          ? AuthPhase.passwordChangeRequired
+          : AuthPhase.authenticated;
       _setState(nextPhase, profile);
       _scheduleSilentRefresh();
     } catch (_) {
@@ -63,7 +63,8 @@ class AuthController extends ChangeNotifier {
     );
     if (_disposed) return;
 
-    final nextPhase = result.tokens.passwordChangeRequired ||
+    final nextPhase =
+        result.tokens.passwordChangeRequired ||
             result.profile.passwordChangeRequired
         ? AuthPhase.passwordChangeRequired
         : AuthPhase.authenticated;
@@ -127,8 +128,9 @@ class AuthController extends ChangeNotifier {
     final now = DateTime.now().toUtc();
     final rawDelay =
         expiresAt.toUtc().difference(now) - apiClient.config.refreshLeadTime;
-    final delay =
-        rawDelay < const Duration(seconds: 5) ? const Duration(seconds: 5) : rawDelay;
+    final delay = rawDelay < const Duration(seconds: 5)
+        ? const Duration(seconds: 5)
+        : rawDelay;
 
     _refreshTimer = Timer(delay, () async {
       try {
@@ -242,7 +244,7 @@ class MockGmAuthController extends AuthController {
         scopeId: 'iraq',
       ),
     ],
-    permissions: GmPermission.regionSupervisor,
+    permissions: Permission.supervisor,
   );
 
   static const UserProfile _mockCampManagerUser = UserProfile(
@@ -264,7 +266,7 @@ class MockGmAuthController extends AuthController {
         scopeId: 'camp-3',
       ),
     ],
-    permissions: GmPermission.campManager,
+    permissions: Permission.campManager,
   );
 
   static const UserProfile _mockAmirUser = UserProfile(
@@ -286,7 +288,7 @@ class MockGmAuthController extends AuthController {
         scopeId: 'camp-3-block-c',
       ),
     ],
-    permissions: GmPermission.amir,
+    permissions: Permission.amir,
   );
 
   static const UserProfile _mockGmUser = UserProfile(
@@ -308,7 +310,7 @@ class MockGmAuthController extends AuthController {
         scopeId: 'arafat',
       ),
     ],
-    permissions: GmPermission.sectorGm,
+    permissions: Permission.gm,
   );
 
   @override

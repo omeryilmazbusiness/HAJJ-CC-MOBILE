@@ -1,68 +1,79 @@
 import 'package:material_ui/material_ui.dart';
 
-class AppColors {
-  const AppColors._();
+import '../ui/motion.dart';
 
-  static const Color bgLeft = Color(0xFF060B14);
-  static const Color bgRight = Color(0xFF070B12);
-  static const Color bgRadialCenter = Color(0xFF0A1526);
-  static const Color bgRadialMid = Color(0xFF070E1A);
-  static const Color bgRadialEdge = Color(0xFF050A12);
+/// Colours of the GPM web screens.
+abstract final class AppColors {
+  static const background = Color(0xFF080C14);
+  static const glow = Color(0xFF12304F);
+  static const sheet = Color(0xFF0B1220);
 
-  static const Color surfaceInput = Color(0xFF0B111D);
-  static const Color surfaceInputFill = Color(0x0AFFFFFF); // rgba(255,255,255,0.04)
-  static const Color surfaceInputFocus = Color(0x0F38BDF8); // rgba(56,189,248,0.06)
-  static const Color surfaceCard = Color(0xE60B111D);
+  static const bright = Color(0xFFF8FAFC);
+  static const text = Color(0xFFF1F5F9);
+  static const soft = Color(0xFFCBD5E1);
+  static const muted = Color(0xFF8A9AB1);
+  static const mutedLight = Color(0xFFA9B8CB);
+  static const line = Color(0x4794BEE6);
+  static const track = Color(0x2B94A3B8);
 
-  static const Color borderSubtle = Color(0x2494A3B8);
-  static const Color borderInput = Color(0x2E94A3B8);
-  static const Color borderFocus = Color(0xB338BDF8);
+  static const sky = Color(0xFF38BDF8);
+  static const skyLight = Color(0xFF7DD3FC);
+  static const skyPale = Color(0xFF9FD9F8);
+  static const onAccent = Color(0xFF04131F);
 
-  static const Color textPrimary = Color(0xFFF1F5F9);
-  static const Color textBright = Color(0xFFF8FAFC);
-  static const Color textSecondary = Color(0xFFCBD5E1);
-  static const Color textMuted = Color(0xFF7C8EA6);
-  static const Color textDim = Color(0xFF54647A);
-  static const Color textPlaceholder = Color(0xFF4F6077);
+  static const green = Color(0xFF34D399);
+  static const amber = Color(0xFFFBBF24);
+  static const red = Color(0xFFFB7185);
+  static const redSoft = Color(0xFFFDA4AF);
+  static const purple = Color(0xFFA78BFA);
+  static const purpleSoft = Color(0xFFC4B5FD);
+  static const slate = Color(0xFF94A3B8);
 
-  static const Color accentSky = Color(0xFF38BDF8);
-  static const Color accentSkyLight = Color(0xFF7DD3FC);
-  static const Color accentSkyPale = Color(0xFFBAE6FD);
-  static const Color accentSkyButtonTop = Color(0xFF52C8FB);
-  static const Color accentSkyButtonBottom = Color(0xFF2AA7E6);
-  static const Color accentSkyLink = Color(0xFF4DB8F8);
-  static const Color onAccent = Color(0xFF04111F);
-
-  static const Color accentEmerald = Color(0xFF34D399);
-  static const Color accentAmber = Color(0xFFF59E0B);
-
-  static const Color feedbackInfoBg = Color(0x1438BDF8);
-  static const Color feedbackInfoText = Color(0xFFBAE6FD);
-  static const Color feedbackErrorBg = Color(0x17F87171);
-  static const Color feedbackErrorText = Color(0xFFFECACA);
+  /// Colour of a score: good, fair, low.
+  static Color score(int value) => value >= 80
+      ? green
+      : value >= 70
+      ? sky
+      : amber;
 }
 
-class AppTheme {
-  const AppTheme._();
+abstract final class AppFonts {
+  static const latin = 'Inter';
+  static const arabic = 'NotoSansArabic';
+  static const mono = 'JetBrainsMono';
+}
 
-  static ThemeData dark() {
+abstract final class AppTheme {
+  /// Arabic letters join, so they never get letter spacing.
+  static bool isArabic = false;
+
+  static ThemeData dark({bool arabic = false}) {
+    isArabic = arabic;
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
-      scaffoldBackgroundColor: AppColors.bgRight,
+      fontFamily: arabic ? AppFonts.arabic : AppFonts.latin,
+      fontFamilyFallback: const [AppFonts.latin, AppFonts.arabic],
+      scaffoldBackgroundColor: AppColors.background,
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          for (final p in TargetPlatform.values)
+            p: const DepthTransitionsBuilder(),
+        },
+      ),
+      splashFactory: NoSplash.splashFactory,
       colorScheme: const ColorScheme.dark(
-        primary: AppColors.accentSky,
+        primary: AppColors.sky,
         onPrimary: AppColors.onAccent,
-        secondary: AppColors.accentEmerald,
-        surface: AppColors.surfaceInput,
-        onSurface: AppColors.textPrimary,
-        error: Color(0xFFF87171),
-        onError: Color(0xFF2B0A0A),
+        secondary: AppColors.green,
+        surface: AppColors.sheet,
+        onSurface: AppColors.text,
+        error: AppColors.red,
       ),
       textSelectionTheme: const TextSelectionThemeData(
-        cursorColor: AppColors.accentSky,
+        cursorColor: AppColors.sky,
         selectionColor: Color(0x4038BDF8),
-        selectionHandleColor: AppColors.accentSky,
+        selectionHandleColor: AppColors.sky,
       ),
     );
   }

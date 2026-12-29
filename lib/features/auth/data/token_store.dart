@@ -22,7 +22,7 @@ abstract class TokenStore {
 /// refresh token in platform secure storage only when `rememberDevice` is true.
 class SecureTokenStore implements TokenStore {
   SecureTokenStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   static const String _refreshTokenKey = 'hajj_cc_refresh_token';
   static const String _rememberedKey = 'hajj_cc_remember_device';
