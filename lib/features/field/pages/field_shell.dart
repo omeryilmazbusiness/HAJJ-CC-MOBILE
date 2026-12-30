@@ -35,7 +35,9 @@ class FieldShell extends StatefulWidget {
 
   /// Backend permissions of the signed-in user; the role's defaults if null.
   final List<String>? permissions;
-  final FieldController? controller;
+
+  /// Makes the state; without it the screens show sample data.
+  final FieldController Function()? controller;
 
   @override
   State<FieldShell> createState() => _FieldShellState();
@@ -43,14 +45,14 @@ class FieldShell extends StatefulWidget {
 
 class _FieldShellState extends State<FieldShell> {
   late final _field =
-      widget.controller ??
+      widget.controller?.call() ??
       FieldController(role: widget.role, permissions: widget.permissions);
   int _tab = 0;
   int _from = 0;
 
   @override
   void dispose() {
-    if (widget.controller == null) _field.dispose();
+    _field.dispose();
     super.dispose();
   }
 
@@ -69,7 +71,18 @@ class _FieldShellState extends State<FieldShell> {
       onSignOut: widget.onSignOut,
       child: ListenableBuilder(
         listenable: _field,
-        builder: (context, _) => Builder(builder: _build),
+        builder: (context, _) => Builder(
+          builder: (context) => switch (_field.load) {
+            LoadState.ready => _build(context),
+            LoadState.loading => const Ground(
+              child: Center(child: Radar(size: 170, fast: true)),
+            ),
+            LoadState.failed => _NoData(
+              onRetry: _field.refresh,
+              onSignOut: widget.onSignOut,
+            ),
+          },
+        ),
       ),
     ),
   );
@@ -80,28 +93,34 @@ class _FieldShellState extends State<FieldShell> {
       const ProblemSheet(),
     );
     if (problem == null || !context.mounted) return;
+    Issue? issue;
     final result = await context.openField<CaptureResult>(
       CapturePage(
         title: context.t(problem.label),
         place: context.t(_field.me.place),
         sendLabel: context.l('Send', 'إرسال'),
         severity: problem.severity,
+        places: _field.reportPlaces,
+        send: (r) async {
+          issue = await _field.report(
+            problem: problem,
+            severity: r.severity ?? problem.severity,
+            shots: r.shots,
+            place: r.place,
+            spot: r.spot,
+            note: r.note,
+          );
+          return issue != null;
+        },
       ),
     );
     if (result == null || !context.mounted) return;
-    final issue = _field.report(
-      problem: problem,
-      severity: result.severity ?? problem.severity,
-      shots: result.shots,
-      spot: result.spot,
-      note: result.note,
-    );
-    if (issue == null) return;
+    final who = roleLabel(issue?.holder);
     _go(1);
     showDone(
       context,
       title: context.l('Sent', 'تم الإرسال'),
-      detail: context.l('The Camp Manager has it.', 'لدى مدير المخيم.'),
+      detail: context.l('The ${who.en} has it.', 'لدى ${who.ar}.'),
     );
   }
 
@@ -216,6 +235,48 @@ class _FieldShellState extends State<FieldShell> {
       ),
     );
   }
+}
+
+/// Nothing could be read yet.
+class _NoData extends StatelessWidget {
+  const _NoData({required this.onRetry, required this.onSignOut});
+
+  final VoidCallback onRetry;
+  final VoidCallback onSignOut;
+
+  @override
+  Widget build(BuildContext context) => Ground(
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Disc('broken', color: AppColors.amber, size: 96),
+            const SizedBox(height: 10),
+            Text(
+              context.l('No connection', 'لا يوجد اتصال'),
+              style: type(20, weight: w600),
+            ),
+            const SizedBox(height: 20),
+            Btn(
+              key: const Key('load_retry'),
+              label: context.l('Try again', 'إعادة المحاولة'),
+              onTap: onRetry,
+            ),
+            const SizedBox(height: 10),
+            Btn(
+              key: const Key('load_sign_out'),
+              kind: BtnKind.soft,
+              softColor: AppColors.skyPale,
+              label: context.l('Sign out', 'تسجيل الخروج'),
+              onTap: onSignOut,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// Lets the settings page, opened from any tab, sign out.
@@ -470,13 +531,34 @@ class TabScroll extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final inset = MediaQuery.paddingOf(context);
-    return SingleChildScrollView(
+    final inset = MediaQuery.paddingOf(context), field = context.field;
+    final body = SingleChildScrollView(
+      physics: field.isLive ? const AlwaysScrollableScrollPhysics() : null,
       padding: EdgeInsets.fromLTRB(22, inset.top + 10, 22, 116 + inset.bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+        children: [
+          if (field.isStale)
+            Text(
+              context.l(
+                'No connection. This may be old.',
+                'لا يوجد اتصال. قد تكون البيانات قديمة.',
+              ),
+              key: const Key('stale'),
+              textAlign: TextAlign.center,
+              style: type(13, color: AppColors.amber),
+            ),
+          ...children,
+        ],
       ),
+    );
+    if (!field.isLive) return body;
+    return RefreshIndicator(
+      onRefresh: field.refresh,
+      color: AppColors.sky,
+      backgroundColor: AppColors.sheet,
+      edgeOffset: inset.top,
+      child: body,
     );
   }
 }

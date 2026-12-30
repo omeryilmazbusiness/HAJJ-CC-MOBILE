@@ -46,6 +46,12 @@ class AuthApiError implements Exception {
   final int? retryAfterSeconds;
   final Map<String, String>? fields;
 
+  /// Whether the backend refused the session itself, unlike a lost connection
+  /// or a busy server.
+  bool get endsSession =>
+      code == AuthErrorCode.invalidRefreshToken ||
+      statusCode >= 400 && statusCode < 500 && statusCode != 429;
+
   @override
   String toString() =>
       'AuthApiError($code, status=$statusCode, message=$message)';

@@ -22,12 +22,16 @@ class CaptureResult {
     required this.shots,
     required this.note,
     this.severity,
+    this.place = '',
     this.spot = '',
   });
 
   final List<Shot> shots;
   final String note;
   final Severity? severity;
+
+  /// The id of the chosen place.
+  final String place;
   final String spot;
 }
 
@@ -39,12 +43,22 @@ class CapturePage extends StatefulWidget {
     required this.title,
     required this.place,
     required this.sendLabel,
+    required this.send,
     this.severity,
+    this.places = const [],
+    this.withVideo = true,
   });
 
   final String title;
   final String place;
   final String sendLabel;
+
+  /// Sends it; the page stays with what was taken until that has worked.
+  final Future<bool> Function(CaptureResult result) send;
+
+  /// The places to choose from, if there is more than one.
+  final List<Place> places;
+  final bool withVideo;
 
   /// Set for a new report: asks how urgent it is and where.
   final Severity? severity;
@@ -66,7 +80,7 @@ class CapturePage extends StatefulWidget {
         source: source,
         maxDuration: maxVideo,
       );
-      return file == null ? null : const Shot.video();
+      return file == null ? null : Shot.video(await file.readAsBytes());
     }
     final file = await ImagePicker().pickImage(
       source: source,
@@ -109,6 +123,8 @@ class _CapturePageState extends State<CapturePage>
   bool _video = false;
   bool _busy = false;
   bool _torch = false;
+  bool _sending = false;
+  late String _place = widget.places.firstOrNull?.id ?? '';
   int _run = 0;
   late Severity? _severity = widget.severity;
 
@@ -211,23 +227,29 @@ class _CapturePageState extends State<CapturePage>
   void _add(Shot shot) {
     setState(() {
       _shots = [..._shots, shot];
-      _flying = shot.bytes;
+      _flying = shot.isVideo ? null : shot.bytes;
     });
     if (!isCalm(context)) _fly.forward(from: 0);
   }
 
-  void _failedShot() => ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      backgroundColor: AppColors.sheet,
-      content: Text(
-        context.l(
-          'That did not work. Try again.',
-          'لم ينجح ذلك. حاول مرة أخرى.',
-        ),
-        style: type(16),
-      ),
-    ),
+  void _failedShot() => context.say(
+    const T('That did not work. Try again.', 'لم ينجح ذلك. حاول مرة أخرى.'),
   );
+
+  Future<void> _send() async {
+    final result = CaptureResult(
+      shots: _shots,
+      note: _note.text,
+      severity: _severity,
+      place: _place,
+      spot: _spot.text,
+    );
+    setState(() => _sending = true);
+    final sent = await context.attempt(() => widget.send(result));
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (sent == true) Navigator.of(context).pop(result);
+  }
 
   Future<void> _shoot() async {
     final camera = _camera;
@@ -276,9 +298,10 @@ class _CapturePageState extends State<CapturePage>
       ..value = 0;
     if (camera == null || !camera.value.isRecordingVideo) return;
     try {
-      await camera.stopVideoRecording();
+      final file = await camera.stopVideoRecording();
+      final bytes = await file.readAsBytes();
       if (mounted) {
-        _add(const Shot.video());
+        _add(Shot.video(bytes));
         setState(() => _video = false);
       }
     } catch (_) {
@@ -324,7 +347,7 @@ class _CapturePageState extends State<CapturePage>
   Widget build(BuildContext context) => PopScope(
     canPop: !_review,
     onPopInvokedWithResult: (done, _) {
-      if (!done) _toCamera();
+      if (!done && !_sending) _toCamera();
     },
     child: Ground(
       child: AnimatedSwitcher(
@@ -369,14 +392,15 @@ class _CapturePageState extends State<CapturePage>
                   child: Column(
                     children: [
                       const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          _mode(l('Photo', 'صورة'), false),
-                          const SizedBox(width: 26),
-                          _mode(l('Video', 'فيديو'), true),
-                        ],
-                      ),
+                      if (widget.withVideo)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            _mode(l('Photo', 'صورة'), false),
+                            const SizedBox(width: 26),
+                            _mode(l('Video', 'فيديو'), true),
+                          ],
+                        ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(26, 8, 26, 26),
                         child: Row(
@@ -584,7 +608,10 @@ class _CapturePageState extends State<CapturePage>
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
-                child: BackBar(title: widget.title, onBack: _toCamera),
+                child: BackBar(
+                  title: widget.title,
+                  onBack: _sending ? () {} : _toCamera,
+                ),
               ),
               Expanded(
                 child: ListView(
@@ -599,12 +626,15 @@ class _CapturePageState extends State<CapturePage>
                             Expanded(child: _severityPick(s)),
                         ],
                       ),
+                      if (widget.places.length > 1) _placePick(),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                         child: LineField(
                           fieldKey: const Key('capture_spot'),
                           icon: 'region',
-                          hint: '${widget.place} · ${l('tent?', 'الخيمة؟')}',
+                          hint: context.field.isLive
+                              ? l('Where exactly?', 'أين بالضبط؟')
+                              : '${widget.place} · ${l('tent?', 'الخيمة؟')}',
                           controller: _spot,
                         ),
                       ),
@@ -633,16 +663,8 @@ class _CapturePageState extends State<CapturePage>
                 icon: 'send',
                 turnIcon: true,
                 label: widget.sendLabel,
-                onTap: _photos == 0
-                    ? null
-                    : () => Navigator.of(context).pop(
-                        CaptureResult(
-                          shots: _shots,
-                          note: _note.text,
-                          severity: _severity,
-                          spot: _spot.text,
-                        ),
-                      ),
+                busy: _sending,
+                onTap: _photos == 0 ? null : _send,
               ),
             ),
           ],
@@ -652,7 +674,8 @@ class _CapturePageState extends State<CapturePage>
   }
 
   Widget _buildMedia(String Function(String, String) l) {
-    final room = _photos < CapturePage.maxPhotos || !_hasVideo;
+    final room =
+        _photos < CapturePage.maxPhotos || widget.withVideo && !_hasVideo;
     return LayoutBuilder(
       builder: (_, box) {
         final w = (box.maxWidth - 16) / 3;
@@ -703,6 +726,37 @@ class _CapturePageState extends State<CapturePage>
       },
     );
   }
+
+  Widget _placePick() => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 12, 6, 0),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final p in widget.places)
+          Tap(
+            key: Key('capture_place_${p.id}'),
+            selected: _place == p.id,
+            onTap: () => setState(() => _place = p.id),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+              decoration: BoxDecoration(
+                color: _place == p.id ? AppColors.sky : const Color(0x177DBEF0),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Text(
+                context.t(p.name),
+                style: type(
+                  15,
+                  weight: w500,
+                  color: _place == p.id ? AppColors.onAccent : AppColors.soft,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 
   Widget _severityPick(Severity s) {
     final on = _severity == s;

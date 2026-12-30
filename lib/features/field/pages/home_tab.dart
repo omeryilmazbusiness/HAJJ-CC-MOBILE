@@ -8,7 +8,6 @@ import '../../../core/ui/app_icon.dart';
 import '../../../core/ui/motion.dart';
 import '../../../core/ui/parts.dart';
 import '../../auth/presentation/widgets/auth_scroll.dart' show Wordmark;
-import '../data/mock_data.dart';
 import '../models/field_models.dart';
 import '../widgets/field_scope.dart';
 import '../widgets/rows.dart';
@@ -91,7 +90,8 @@ class _HomeTabState extends State<HomeTab> {
           child: Dial(
             score: field.score,
             pick: _pick,
-            label: _scope(field.role),
+            label: field.me.place,
+            trend: _pick == null ? null : field.trend(_pick!),
           ),
         ),
         const SizedBox(height: 12),
@@ -123,6 +123,7 @@ class _HomeTabState extends State<HomeTab> {
           switch (field.role) {
             Role.gm => l('Regions', 'المناطق'),
             Role.sup => l('Camps', 'المخيمات'),
+            _ when field.isLive => l('Tents', 'الخيام'),
             _ => l('Blocks', 'المجمعات'),
           },
           color: AppColors.sky,
@@ -131,18 +132,13 @@ class _HomeTabState extends State<HomeTab> {
         const SizedBox(height: 14),
         _PlaceRings(
           places: field.places,
-          short: field.role == Role.sup,
+          short:
+              field.role == Role.sup || field.isLive && field.role != Role.gm,
           onTap: field.role == Role.gm ? _openRegion : null,
         ),
       ],
     );
   }
-
-  T _scope(Role role) => switch (role) {
-    Role.gm => const T('Arafat', 'عرفات'),
-    Role.sup => const T('Iraq', 'العراق'),
-    _ => const T('Camp 21/56', 'المخيم 21/56'),
-  };
 }
 
 class _NewsLine extends StatelessWidget {
@@ -187,7 +183,7 @@ class _NewsLine extends StatelessWidget {
             key: const Key('news_line_ok'),
             label: context.l('Got it', 'قرأت وفهمت'),
             color: AppColors.green,
-            onTap: () => context.field.markRead(news.id),
+            onTap: () => context.attempt(() => context.field.markRead(news.id)),
           ),
         ],
       ),
@@ -197,11 +193,20 @@ class _NewsLine extends StatelessWidget {
 
 /// Three programmes on three circles under a turning beam.
 class Dial extends StatelessWidget {
-  const Dial({super.key, required this.score, required this.label, this.pick});
+  const Dial({
+    super.key,
+    required this.score,
+    required this.label,
+    this.pick,
+    this.trend,
+  });
 
   final Score score;
   final T label;
   final Program? pick;
+
+  /// How the picked programme stood lately.
+  final List<int>? trend;
 
   static const double size = 250;
 
@@ -274,7 +279,7 @@ class Dial extends StatelessWidget {
                           curve: Curves.easeInOutCubic,
                           builder: (_, a, _) => CustomPaint(
                             size: const Size(92, 26),
-                            painter: _Trend(a, MockData.trends[p]!, p.color),
+                            painter: _Trend(a, trend!, p.color),
                           ),
                         ),
                 ),
@@ -503,7 +508,7 @@ class _PlaceRings extends StatelessWidget {
             ),
             const SizedBox(height: 7),
             Text(
-              short ? p.id : context.t(p.name),
+              short ? p.short : context.t(p.name),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: type(13, line: 18, color: AppColors.soft),

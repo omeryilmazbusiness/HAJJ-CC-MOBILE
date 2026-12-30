@@ -22,14 +22,9 @@ abstract final class Permission {
 
   static const gm = [..._ops, taskVerify, qmsIssueManage, announcementPublish];
   static const supervisor = [..._ops, taskVerify, qmsIssueManage];
-
-  /// The approved screens let a Camp Manager check the Amirs' tasks. The
-  /// backend's default role has no [taskVerify] yet.
   static const campManager = [..._ops, taskVerify, qmsIssueManage];
-
-  /// The approved screens let an Amir finish a task with a photo. The
-  /// backend's default role has no [taskSubmitTest] yet.
   static const amir = [
+    taskReadSubtree,
     taskSubmitTest,
     mediaUpload,
     qmsIssueCreate,

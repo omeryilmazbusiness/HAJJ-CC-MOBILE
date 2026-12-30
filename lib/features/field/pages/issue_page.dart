@@ -7,11 +7,11 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/app_icon.dart';
 import '../../../core/ui/motion.dart';
 import '../../../core/ui/parts.dart';
-import '../data/mock_data.dart';
 import '../models/field_models.dart';
 import '../state/field_controller.dart';
 import '../widgets/done.dart';
 import '../widgets/field_scope.dart';
+import '../widgets/media.dart';
 import '../widgets/rows.dart';
 import 'capture_page.dart';
 import 'sheets.dart';
@@ -29,6 +29,7 @@ class IssuePage extends StatefulWidget {
 
 class _IssuePageState extends State<IssuePage> {
   final _scroll = ScrollController();
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -36,22 +37,32 @@ class _IssuePageState extends State<IssuePage> {
     super.dispose();
   }
 
+  /// One step at a time; the button shows that it runs.
+  Future<bool> _step(Future<bool> Function() step) async {
+    if (_busy) return false;
+    setState(() => _busy = true);
+    try {
+      return await context.attempt(step) ?? false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _fixed(FieldController field, Issue i) async {
-    final result = await context.openField<CaptureResult>(
+    final sent = await context.openField<CaptureResult>(
       CapturePage(
         title: context.t(i.title),
         place: context.t(i.spot),
         sendLabel: context.l('Send for approval', 'إرسال للاعتماد'),
+        send: (r) => field.sendFix(i.id, r.shots, r.note),
       ),
     );
-    if (result == null || !mounted) return;
-    if (field.sendFix(i.id, result.shots, result.note)) {
-      showDone(
-        context,
-        title: context.l('Sent', 'تم الإرسال'),
-        detail: context.l('Waiting for the GPM.', 'بانتظار GPM.'),
-      );
-    }
+    if (sent == null || !mounted) return;
+    showDone(
+      context,
+      title: context.l('Sent', 'تم الإرسال'),
+      detail: context.l('Waiting for the GPM.', 'بانتظار GPM.'),
+    );
   }
 
   Future<void> _blocked(FieldController field, Issue i) async {
@@ -60,8 +71,8 @@ class _IssuePageState extends State<IssuePage> {
       const ReasonSheet(),
     );
     if (reason == null || !mounted) return;
-    if (field.block(i.id, reason)) {
-      final who = roleLabel(field.role.superior);
+    if (await _step(() => field.block(i.id, reason)) && mounted) {
+      final who = roleLabel(field.issue(i.id)?.holder);
       showDone(
         context,
         color: AppColors.purple,
@@ -80,8 +91,8 @@ class _IssuePageState extends State<IssuePage> {
     final act = field.canAct(i), up = field.canSendUp(i);
     final state = issueState(context, i, field);
     final solved = i.status == IssueStatus.solved;
-    final firm = MockData.firms[i.firm]!;
-    final reporter = FieldController.personById(i.reporter)!;
+    final firm = field.firmOf(i), reporter = field.person(i.reporter);
+    final media = [...i.shots, ...i.fix];
     final detail = context.t(i.detail);
 
     return Ground(
@@ -199,6 +210,11 @@ class _IssuePageState extends State<IssuePage> {
                           ],
                         ),
                       ),
+                    if (media.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 18),
+                        child: MediaStrip(media),
+                      ),
                     if (i.blocks.isNotEmpty && !solved)
                       Reveal(
                         order: 6,
@@ -206,49 +222,63 @@ class _IssuePageState extends State<IssuePage> {
                       ),
                     const SizedBox(height: 12),
                     if (!field.isAmir) ...[
-                      Reveal(
-                        order: 6,
-                        child: RowItem(
-                          leading: const Disc(
-                            'contractor',
-                            color: AppColors.skyLight,
-                          ),
-                          title: context.t(firm.name),
-                          subtitle: Text(context.t(firm.contact)),
-                          end: CallBtn(
-                            key: const Key('call_firm'),
-                            label: l(
-                              'Call ${firm.name.en}',
-                              'اتصال ${firm.name.ar}',
+                      if (firm != null)
+                        Reveal(
+                          order: 6,
+                          child: RowItem(
+                            leading: const Disc(
+                              'contractor',
+                              color: AppColors.skyLight,
                             ),
-                            onTap: () =>
-                                callNumber(context, firm.contact, firm.phone),
+                            title: context.t(firm.name),
+                            subtitle: Text(context.t(firm.contact)),
+                            end: CallBtn(
+                              key: const Key('call_firm'),
+                              label: l(
+                                'Call ${firm.name.en}',
+                                'اتصال ${firm.name.ar}',
+                              ),
+                              onTap: () =>
+                                  callNumber(context, firm.contact, firm.phone),
+                            ),
                           ),
                         ),
-                      ),
                       Reveal(
                         order: 7,
                         child: RowItem(
                           leading: SizedBox(
                             width: 50,
-                            child: Center(child: Face(reporter, size: 42)),
+                            child: Center(
+                              child: reporter == null
+                                  ? Disc(
+                                      i.reporter.isEmpty ? 'code' : 'person',
+                                      color: AppColors.skyLight,
+                                    )
+                                  : Face(reporter, size: 42),
+                            ),
                           ),
-                          title: context.t(reporter.name),
+                          title: reporter != null
+                              ? context.t(reporter.name)
+                              : i.reporter.isEmpty
+                              ? l('QR code', 'رمز QR')
+                              : l('Field team', 'الفريق الميداني'),
                           subtitle: Text(
                             '${l('Reported', 'أبلغ')} · ${context.t(i.ago)}',
                           ),
-                          end: CallBtn(
-                            key: const Key('call_reporter'),
-                            label: l(
-                              'Call ${reporter.name.en}',
-                              'اتصال ${reporter.name.ar}',
-                            ),
-                            onTap: () => callNumber(
-                              context,
-                              reporter.name,
-                              reporter.phone,
-                            ),
-                          ),
+                          end: reporter == null || reporter.phone.isEmpty
+                              ? null
+                              : CallBtn(
+                                  key: const Key('call_reporter'),
+                                  label: l(
+                                    'Call ${reporter.name.en}',
+                                    'اتصال ${reporter.name.ar}',
+                                  ),
+                                  onTap: () => callNumber(
+                                    context,
+                                    reporter.name,
+                                    reporter.phone,
+                                  ),
+                                ),
                         ),
                       ),
                     ],
@@ -279,13 +309,15 @@ class _IssuePageState extends State<IssuePage> {
                           key: const Key('take'),
                           icon: 'check',
                           label: l('Take it', 'استلام'),
-                          onTap: () => field.takeIssue(i.id),
+                          busy: _busy,
+                          onTap: () => _step(() => field.takeIssue(i.id)),
                         )
                       : Btn(
                           key: const Key('fixed'),
                           kind: BtnKind.green,
                           icon: 'camera',
                           label: l('Fixed', 'تم الإصلاح'),
+                          busy: _busy,
                           onTap: () => _fixed(field, i),
                         ),
                 ),
@@ -297,7 +329,7 @@ class _IssuePageState extends State<IssuePage> {
                     kind: BtnKind.soft,
                     icon: 'blocked',
                     label: l('Blocked', 'متعذّر'),
-                    onTap: () => _blocked(field, i),
+                    onTap: _busy ? null : () => _blocked(field, i),
                   ),
                 ),
               ],
@@ -367,11 +399,7 @@ class _Photo extends StatelessWidget {
                   child: child,
                 ),
                 child: after.isEmpty
-                    ? Image(
-                        image: i.photo.image!,
-                        fit: BoxFit.cover,
-                        excludeFromSemantics: true,
-                      )
+                    ? Picture(i.photo)
                     : _BeforeAfter(before: i.photo, after: after.first),
               ),
             ),
@@ -439,13 +467,18 @@ class _Photo extends StatelessWidget {
                     order: 2,
                     child: Row(
                       children: [
-                        Text(
-                          context.l('Camp ${i.camp}', 'المخيم ${i.camp}'),
-                          style: type(15, color: const Color(0xFFB6C4D6)),
-                        ),
-                        const SizedBox(width: 8),
-                        const Dot(Color(0xFF6B7F99), size: 4),
-                        const SizedBox(width: 8),
+                        if (i.campLabel.isNotEmpty) ...[
+                          Text(
+                            context.l(
+                              'Camp ${i.campLabel}',
+                              'المخيم ${i.campLabel}',
+                            ),
+                            style: type(15, color: const Color(0xFFB6C4D6)),
+                          ),
+                          const SizedBox(width: 8),
+                          const Dot(Color(0xFF6B7F99), size: 4),
+                          const SizedBox(width: 8),
+                        ],
                         Flexible(
                           child: Text(
                             context.t(i.spot),
@@ -537,10 +570,10 @@ class _BeforeAfterState extends State<_BeforeAfter>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image(image: widget.after.image!, fit: BoxFit.cover),
+            Picture(widget.after),
             AnimatedBuilder(
               animation: _c,
-              child: Image(image: widget.before.image!, fit: BoxFit.cover),
+              child: Picture(widget.before),
               builder: (_, child) =>
                   ClipRect(clipper: _LeftPart(_c.value), child: child),
             ),

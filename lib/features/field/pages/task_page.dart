@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/i18n/lang.dart';
@@ -6,68 +8,103 @@ import '../../../core/ui/app_icon.dart';
 import '../../../core/ui/motion.dart';
 import '../../../core/ui/parts.dart';
 import '../models/field_models.dart';
-import '../state/field_controller.dart';
 import '../widgets/done.dart';
 import '../widgets/field_scope.dart';
+import '../widgets/media.dart';
 import '../widgets/rows.dart';
 import 'capture_page.dart';
 import 'team_pages.dart';
 
 /// One task: how far it is, the list to tick, who does it and who checks it.
-class TaskPage extends StatelessWidget {
+class TaskPage extends StatefulWidget {
   const TaskPage({super.key, required this.id});
 
   final String id;
 
-  Future<void> _finish(BuildContext context, FieldTask t) async {
+  @override
+  State<TaskPage> createState() => _TaskPageState();
+}
+
+class _TaskPageState extends State<TaskPage> {
+  bool _opened = false;
+  bool _busy = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_opened) return;
+    _opened = true;
+    unawaited(context.field.openTask(widget.id));
+  }
+
+  /// Photos of the whole task, or of one tent of its list.
+  Future<void> _finish(FieldTask t, [Check? check]) async {
     final field = context.field;
     final result = await context.openField<CaptureResult>(
       CapturePage(
         title: context.t(t.title),
-        place: context.t(t.place),
-        sendLabel: context.l('Finish task', 'إنهاء المهمة'),
+        place: context.t(check?.label ?? t.place),
+        sendLabel: check == null
+            ? context.l('Finish task', 'إنهاء المهمة')
+            : context.l('Send', 'إرسال'),
+        withVideo: !field.isLive,
+        send: (r) => field.finishTask(t.id, r.shots, check: check),
       ),
     );
-    if (result == null || !context.mounted) return;
-    if (field.finishTask(t.id, result.shots)) {
-      final who = roleLabel(FieldController.personById(t.checker)?.role);
-      showDone(
-        context,
-        title: context.l('Sent', 'تم الإرسال'),
-        detail: context.l('${who.en} checks it.', 'يتحقق منه ${who.ar}.'),
-      );
-    }
+    if (result == null || !mounted) return;
+    final who = roleLabel(field.person(t.checker)?.role);
+    showDone(
+      context,
+      title: context.l('Sent', 'تم الإرسال'),
+      detail: context.l('${who.en} checks it.', 'يتحقق منه ${who.ar}.'),
+    );
   }
 
-  void _verify(BuildContext context, FieldTask t) {
-    if (!context.field.verifyTask(t.id)) return;
-    Navigator.of(context).pop();
-    showDone(context, title: context.l('Task done', 'تم إنجاز المهمة'));
+  Future<void> _verify(FieldTask t) async {
+    final field = context.field;
+    setState(() => _busy = true);
+    final done = await context.attempt(() => field.verifyTask(t.id));
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (done != true) return;
+    final all = field.task(t.id)?.status == TaskStatus.done;
+    if (all) Navigator.of(context).pop();
+    showDone(
+      context,
+      title: all
+          ? context.l('Task done', 'تم إنجاز المهمة')
+          : context.l('Checked', 'تم التحقق'),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final field = context.field;
-    final t = field.task(id);
+    final t = field.task(widget.id);
     if (t == null) return const Ground(child: SizedBox());
     final l = context.l;
     final color = t.status == TaskStatus.done
         ? AppColors.green
         : t.program.color;
     final finish = field.canFinish(t), verify = field.canVerify(t);
-    final photo = t.photos.where((s) => !s.isVideo).firstOrNull;
+    final photos = t.photos.where((s) => !s.isVideo).toList();
+    final photo = photos.firstOrNull;
     final inset = MediaQuery.paddingOf(context);
 
     Widget person(int order, String id, String role) {
-      final p = FieldController.personById(id);
-      final open = p != null && p.id != field.me.id;
+      final p = field.person(id);
+      final open = p?.role != null && p!.role!.index < field.role.index;
       return Reveal(
         order: order,
         child: RowItem(
           leading: p == null
               ? const Disc('person', color: AppColors.sky, size: 46)
               : Face(p, size: 46),
-          title: p == null ? 'GPM' : context.t(p.name),
+          title: p != null
+              ? context.t(p.name)
+              : id.isEmpty
+              ? l('Nobody yet', 'لا أحد بعد')
+              : 'GPM',
           subtitle: Text(role),
           end: open
               ? const AppIcon(
@@ -183,20 +220,22 @@ class TaskPage extends StatelessWidget {
                             scale: Tween(begin: 1.2, end: 1.0).animate(a),
                             child: child,
                           ),
-                          child: Image(
-                            image: photo.image!,
-                            fit: BoxFit.cover,
-                            width: double.infinity,
-                            semanticLabel: l('Photo', 'صورة'),
-                          ),
+                          child: Picture(photo, label: l('Photo', 'صورة')),
                         ),
                       ),
                     ),
                   ),
                 ),
+              if (photos.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: MediaStrip(photos),
+                ),
               if (t.checklist.isNotEmpty) ...[
                 Heading(
-                  l('Checklist', 'قائمة التحقق'),
+                  field.ticksWithPhoto
+                      ? l('Places', 'الأماكن')
+                      : l('Checklist', 'قائمة التحقق'),
                   color: color,
                   count: '${t.ticked}/${t.checklist.length}',
                 ),
@@ -207,9 +246,12 @@ class TaskPage extends StatelessWidget {
                     child: _CheckRow(
                       key: Key('check_$i'),
                       check: c,
-                      onTap: field.canTick(t)
-                          ? () => field.toggleCheck(t.id, i)
-                          : null,
+                      camera: field.ticksWithPhoto && field.canTick(t, c),
+                      onTap: !field.canTick(t, c)
+                          ? null
+                          : field.ticksWithPhoto
+                          ? () => _finish(t, c)
+                          : () => field.toggleCheck(t.id, i),
                     ),
                   ),
               ],
@@ -228,7 +270,7 @@ class TaskPage extends StatelessWidget {
                     label: t.unticked > 0
                         ? l('${t.unticked} left', 'متبقي ${t.unticked}')
                         : l('Finish with photo', 'إنهاء بصورة'),
-                    onTap: t.unticked > 0 ? null : () => _finish(context, t),
+                    onTap: t.unticked > 0 ? null : () => _finish(t),
                   ),
                 ),
               ],
@@ -242,7 +284,8 @@ class TaskPage extends StatelessWidget {
                     kind: BtnKind.green,
                     icon: 'check',
                     label: l('Looks good', 'اعتماد'),
-                    onTap: () => _verify(context, t),
+                    busy: _busy,
+                    onTap: () => _verify(t),
                   ),
                 ),
               ],
@@ -254,10 +297,18 @@ class TaskPage extends StatelessWidget {
 }
 
 class _CheckRow extends StatelessWidget {
-  const _CheckRow({super.key, required this.check, required this.onTap});
+  const _CheckRow({
+    super.key,
+    required this.check,
+    required this.onTap,
+    this.camera = false,
+  });
 
   final Check check;
   final VoidCallback? onTap;
+
+  /// Whether a tap opens the camera.
+  final bool camera;
 
   @override
   Widget build(BuildContext context) => Tap(
@@ -288,11 +339,22 @@ class _CheckRow extends StatelessWidget {
               ),
               child: Text(
                 context.t(check.label),
-                maxLines: 2,
+                maxLines: check.note == null ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
           ),
+          if (check.note case final note?)
+            Flexible(
+              child: Text(
+                context.t(note),
+                maxLines: 2,
+                textAlign: TextAlign.end,
+                overflow: TextOverflow.ellipsis,
+                style: type(13, line: 17, color: AppColors.amber),
+              ),
+            ),
+          if (camera) const AppIcon('camera', color: AppColors.skyLight),
         ],
       ),
     ),

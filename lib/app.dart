@@ -13,8 +13,10 @@ import 'features/auth/presentation/pages/login_page.dart';
 import 'features/auth/presentation/pages/password_change_page.dart';
 import 'features/auth/state/auth_controller.dart';
 import 'features/auth/state/field_role.dart';
-import 'features/field/models/field_models.dart';
+import 'features/field/data/field_api.dart';
+import 'features/field/data/field_mapper.dart';
 import 'features/field/pages/field_shell.dart';
+import 'features/field/state/live_field_controller.dart';
 
 class HajjMobileApp extends StatefulWidget {
   const HajjMobileApp({
@@ -31,8 +33,8 @@ class HajjMobileApp extends StatefulWidget {
   /// When true, signs in with offline demo accounts instead of the backend
   /// and opens already signed in as [initialMockRole] (tests). Defaults to
   /// the `MOCK_AUTH` dart-define (off): the login screen then signs in
-  /// against HAJJ-CC-BE and opens the interface of the user's role, still on
-  /// mock data. A `MOCK_AUTH` build starts on the login screen too, which
+  /// against HAJJ-CC-BE and opens the interface of the user's role with real
+  /// data. A `MOCK_AUTH` build starts on the login screen too, which
   /// offers the four demo accounts.
   final bool? useMockGm;
 
@@ -195,15 +197,9 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
         localeController: _localeController,
       );
     }
-    // The screens of the user's role, on sample data, with the actions their
-    // backend permissions allow; any other role gets the account overview.
-    final role = switch (fieldLeaderRoleOf(user)) {
-      FieldLeaderRole.sectorGm => Role.gm,
-      FieldLeaderRole.regionSupervisor => Role.sup,
-      FieldLeaderRole.campManager => Role.cm,
-      FieldLeaderRole.amir => Role.amir,
-      null => null,
-    };
+    // The screens of the user's role, with the actions their backend
+    // permissions allow; any other role gets the account overview.
+    final role = FieldMapper.roleFor(fieldLeaderRoleOf(user));
     if (role == null) {
       return AuthenticatedHomePage(
         key: ValueKey('home-${user.id}'),
@@ -216,6 +212,15 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
       key: ValueKey('${role.name}-${user.id}'),
       role: role,
       permissions: user.permissions,
+      // The demo accounts have no backend.
+      controller: auth is MockGmAuthController
+          ? null
+          : () => LiveFieldController(
+              role: role,
+              api: FieldApi(auth.apiClient),
+              permissions: user.permissions,
+              onSessionLost: auth.sessionLost,
+            ),
       onSignOut: auth.logout,
     );
   }

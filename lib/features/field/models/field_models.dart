@@ -79,34 +79,67 @@ class Person {
     required this.online,
     required this.phone,
     required this.scores,
+    this.tents = const {},
+    this.total,
   });
 
   final String id;
   final T name;
-  final Role role;
+
+  /// Null for the GPM.
+  final Role? role;
   final T place;
   final String region;
   final String? camp;
+
+  /// The tents of an Amir.
+  final Set<String> tents;
+
+  /// A bundled sample or an address.
   final String? photo;
   final bool online;
   final String phone;
   final Map<Program, int> scores;
 
+  /// The score of all programmes together; their mean if it is not given.
+  final int? total;
+
   int get score =>
-      (scores.values.fold(0, (a, b) => a + b) / scores.length).round();
+      total ??
+      (scores.isEmpty
+          ? 0
+          : (scores.values.fold(0, (a, b) => a + b) / scores.length).round());
 
   String get initials => name.en
       .split(' ')
-      .map((w) => w.replaceFirst('Al-', '')[0])
+      .map((w) => w.replaceFirst('Al-', ''))
+      .where((w) => w.isNotEmpty)
+      .map((w) => w.characters.first)
       .take(2)
       .join();
+
+  ImageProvider? get image {
+    final p = photo;
+    if (p == null) return null;
+    return p.contains(':')
+        ? _network(p)
+        : AssetImage('assets/images/avatars/$p.jpg');
+  }
 }
 
-/// A region, camp or block with its score.
+// A browser shows the picture also when the storage does not let it be read.
+ImageProvider _network(String url) =>
+    NetworkImage(url, webHtmlElementStrategy: WebHtmlElementStrategy.fallback);
+
+/// A region, camp, block or tent with its score.
 class Place {
-  const Place(this.id, this.name, this.score);
+  const Place(this.id, this.name, this.score, [String? short])
+    : short = short ?? id;
 
   final String id;
+
+  /// The number alone, where there is little room.
+  final String short;
   final T name;
   final int score;
 }
@@ -126,21 +159,34 @@ class Firm {
   final String phone;
 }
 
-/// A photo or a short video: a bundled sample or what the camera took.
+/// A photo or a short video: a bundled sample, what the camera took, or one
+/// that is kept in the backend.
 class Shot {
-  const Shot.asset(String this.asset) : bytes = null, isVideo = false;
-  const Shot.photo(Uint8List this.bytes) : asset = null, isVideo = false;
-  const Shot.video() : asset = null, bytes = null, isVideo = true;
+  const Shot.asset(String this.asset)
+    : bytes = null,
+      url = null,
+      isVideo = false;
+  const Shot.photo(Uint8List this.bytes)
+    : asset = null,
+      url = null,
+      isVideo = false;
+  const Shot.video([this.bytes]) : asset = null, url = null, isVideo = true;
+  const Shot.url(String this.url, {this.isVideo = false})
+    : asset = null,
+      bytes = null;
 
   final String? asset;
+  final String? url;
   final Uint8List? bytes;
   final bool isVideo;
 
   /// Null for a video, which has no still.
   ImageProvider? get image {
-    final a = asset, b = bytes;
+    final a = asset, b = bytes, u = url;
+    if (isVideo) return null;
     if (a != null) return AssetImage('assets/images/photos/$a.webp');
     if (b != null) return MemoryImage(b);
+    if (u != null) return _network(u);
     return null;
   }
 }
@@ -189,6 +235,8 @@ class Issue {
     this.note,
     this.blocks = const [],
     this.reply,
+    this.campName,
+    this.shots = const [],
   });
 
   final String id;
@@ -208,6 +256,8 @@ class Issue {
   /// The code under the QR of the thing, if it was scanned.
   final String? code;
   final String firm;
+
+  /// Empty when a pilgrim reported it with a QR code.
   final String reporter;
   final T ago;
 
@@ -219,6 +269,13 @@ class Issue {
   final String? note;
   final List<Block> blocks;
   final Reply? reply;
+
+  /// What people call the camp, where [camp] is an id.
+  final String? campName;
+  String get campLabel => campName ?? camp;
+
+  /// Everything the report shows, [photo] too.
+  final List<Shot> shots;
 
   bool get isActive =>
       status == IssueStatus.open || status == IssueStatus.working;
@@ -253,16 +310,23 @@ class Issue {
     note: note ?? this.note,
     blocks: blocks ?? this.blocks,
     reply: reply != null ? reply() : this.reply,
+    campName: campName,
+    shots: shots,
   );
 }
 
 enum TaskStatus { open, toCheck, done }
 
+/// Something to tick, or one tent of a task that covers many.
 class Check {
-  const Check(this.label, this.done);
+  const Check(this.label, this.done, {this.id, this.note});
 
   final T label;
   final bool done;
+  final String? id;
+
+  /// Why it stands still, or that it waits to be checked.
+  final T? note;
 }
 
 class FieldTask {
@@ -290,7 +354,7 @@ class FieldTask {
   final TaskStatus status;
   final String assignee;
 
-  /// The person who checks it, or `gpm`.
+  /// The person who checks it, or `gpm`; empty when nobody does yet.
   final String checker;
   final String region;
   final String camp;
@@ -360,12 +424,15 @@ class News {
 
 /// A kind of problem an Amir reports with one tap.
 class Problem {
-  const Problem(this.icon, this.label, this.severity, this.firm);
+  const Problem(this.icon, this.label, this.severity, this.firm, this.item);
 
   final String icon;
   final T label;
   final Severity severity;
   final String firm;
+
+  /// The thing in the backend's list, so the right contractor is found.
+  final String item;
 }
 
 /// A ready reason for "Blocked".

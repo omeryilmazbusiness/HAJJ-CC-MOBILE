@@ -290,7 +290,7 @@ void main() {
       (role: 'Camp Manager', level: 40, scope: 'camp', shows: Role.cm),
       (role: 'Amir', level: 50, scope: 'block', shows: Role.amir),
     ]) {
-      testWidgets('backend sign-in as ${c.role} opens its mock interface', (
+      testWidgets('backend sign-in as ${c.role} opens its screens', (
         tester,
       ) async {
         tester.view.physicalSize = const Size(430, 932);
@@ -395,6 +395,50 @@ void main() {
       expect(authController.phase, AuthPhase.unauthenticated);
       expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
       authController.dispose();
+    });
+  });
+
+  group('A session', () {
+    Future<(AuthApiClient, MemoryTokenStore)> open(MockClient http) async {
+      final store = MemoryTokenStore();
+      await store.saveSession(
+        accessToken: 'a',
+        accessExpiresAt: DateTime.now(),
+        refreshToken: 'r',
+        rememberDevice: true,
+      );
+      return (
+        AuthApiClient(config: _testConfig, tokenStore: store, httpClient: http),
+        store,
+      );
+    }
+
+    test('outlives a lost connection', () async {
+      final (client, store) = await open(
+        MockClient((_) async => throw http.ClientException('no network')),
+      );
+      await expectLater(
+        client.refreshSessionTokens(),
+        throwsA(isA<AuthApiError>()),
+      );
+      expect(await store.getRefreshToken(), 'r');
+    });
+
+    test('ends when the backend refuses it', () async {
+      final (client, store) = await open(
+        MockClient(
+          (_) async => http.Response(
+            '{"code":"invalid_refresh_token"}',
+            401,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      );
+      await expectLater(
+        client.refreshSessionTokens(),
+        throwsA(isA<AuthApiError>()),
+      );
+      expect(await store.getRefreshToken(), isNull);
     });
   });
 }

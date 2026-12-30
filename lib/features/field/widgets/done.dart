@@ -38,6 +38,18 @@ void showDone(
   );
 }
 
+/// Opens the phone's own messages to a number.
+Future<void> textNumber(BuildContext context, String phone) async {
+  try {
+    if (await launchUrl(Uri(scheme: 'sms', path: phone.replaceAll(' ', '')))) {
+      return;
+    }
+  } catch (_) {
+    // As when nothing can write a message.
+  }
+  if (context.mounted) context.say(T.same(phone));
+}
+
 /// Opens the phone's dialer. The number stays on the screen for a moment, so
 /// it can be read where nothing can place a call (a desktop browser).
 Future<void> callNumber(BuildContext context, T name, String phone) async {

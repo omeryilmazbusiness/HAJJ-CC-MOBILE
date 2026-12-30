@@ -28,8 +28,14 @@ class Face extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final photo = person.photo;
+    final photo = person.image;
     final dot = size > 70 ? 17.0 : 11.0;
+    final initials = Center(
+      child: Text(
+        person.initials,
+        style: figure(size * .33, weight: w500, color: const Color(0xFFD7E5F3)),
+      ),
+    );
     final picture = SizedBox.square(
       dimension: size,
       child: Stack(
@@ -45,21 +51,14 @@ class Face extends StatelessWidget {
               ),
             ),
             child: photo == null
-                ? Center(
-                    child: Text(
-                      person.initials,
-                      style: figure(
-                        size * .33,
-                        weight: w500,
-                        color: const Color(0xFFD7E5F3),
-                      ),
-                    ),
-                  )
+                ? initials
                 : ClipOval(
-                    child: Image.asset(
-                      'assets/images/avatars/$photo.jpg',
+                    child: Image(
+                      image: photo,
                       fit: BoxFit.cover,
+                      gaplessPlayback: true,
                       excludeFromSemantics: true,
+                      errorBuilder: (_, _, _) => initials,
                     ),
                   ),
           ),
@@ -253,7 +252,9 @@ class IssueRow extends StatelessWidget {
             child: Text(
               near
                   ? context.t(i.spot)
-                  : context.l('Camp ${i.camp}', 'المخيم ${i.camp}'),
+                  : i.campLabel.isEmpty
+                  ? context.t(i.spot)
+                  : context.l('Camp ${i.campLabel}', 'المخيم ${i.campLabel}'),
             ),
           ),
         ],
@@ -275,7 +276,7 @@ class TaskRow extends StatelessWidget {
     final color = t.status == TaskStatus.done
         ? AppColors.green
         : t.program.color;
-    final who = FieldController.personById(t.assignee);
+    final who = field.person(t.assignee);
     return RowItem(
       key: Key('task_${t.id}'),
       light: color,

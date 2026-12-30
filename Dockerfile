@@ -1,6 +1,6 @@
 # Web preview build for HAJJ 360 mobile (Flutter web).
-# With API_BASE_URL set, the login signs in against that backend (the GM and
-# Supervisor screens still show mock data). Without it, the build signs in with
+# With API_BASE_URL set, the app signs in against that backend and shows its
+# data. Without it, the build signs in with
 # offline demo accounts (MOCK_AUTH=true). MOCK_AUTH can also be set explicitly.
 FROM debian:bookworm-slim AS build
 ARG FLUTTER_VERSION=3.50.3

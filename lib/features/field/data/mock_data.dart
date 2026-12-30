@@ -1,7 +1,7 @@
 import '../models/field_models.dart';
 
-/// Sample data of the field screens: the same places, codes, firms and people
-/// as the GPM web screens. Only sign-in is real for now.
+/// Sample data of the field screens for the offline demo (`MOCK_AUTH`) and the
+/// tests: the same places, codes, firms and people as the GPM web screens.
 abstract final class MockData {
   static const people = <Person>[
     Person(
@@ -138,8 +138,18 @@ abstract final class MockData {
     ),
   ];
 
-  static const gpm = T('Abdullah Al-Qahtani', 'عبدالله القحطاني');
-  static const gpmPhone = '+966 12 555 0100';
+  static const gpm = Person(
+    id: 'gpm',
+    name: T('Abdullah Al-Qahtani', 'عبدالله القحطاني'),
+    role: null,
+    place: gpmLabel,
+    region: '',
+    camp: null,
+    photo: null,
+    online: false,
+    phone: '+966 12 555 0100',
+    scores: {},
+  );
 
   static const regions = <Place>[
     Place('my', T('Malaysia', 'ماليزيا'), 52),
@@ -724,23 +734,5 @@ abstract final class MockData {
       urgent: false,
       read: true,
     ),
-  ];
-
-  /// What an Amir can report with one tap.
-  static const problems = <Problem>[
-    Problem('aircon', T('Cooling', 'التبريد'), Severity.high, 'ab'),
-    Problem('water', T('Water', 'المياه'), Severity.high, 'mw'),
-    Problem('electric', T('Power', 'الكهرباء'), Severity.high, 'he'),
-    Problem('bulb', T('Light', 'الإضاءة'), Severity.normal, 'lg'),
-    Problem('fire', T('Fire safety', 'السلامة'), Severity.critical, 'ns'),
-    Problem('toilet', T('Toilets', 'المراحيض'), Severity.normal, 'mw'),
-  ];
-
-  /// Ready reasons for "Blocked".
-  static const reasons = <Reason>[
-    Reason('missing', T('No spare part', 'لا توجد قطعة')),
-    Reason('lock', T('Not my authority', 'خارج صلاحيتي')),
-    Reason('contractor', T('Contractor absent', 'المقاول غائب')),
-    Reason('issue', T('Not safe', 'غير آمن')),
   ];
 }
