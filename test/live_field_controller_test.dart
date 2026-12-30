@@ -524,6 +524,9 @@ void main() {
         ('amir', 'amir', true),
         ('me', 'me', false),
         ('amir', 'me', false),
+        // Of somebody above.
+        ('sup', 'sup', false),
+        ('amir', 'sup', false),
       ]) {
         final b = _campManager()
           ..task(

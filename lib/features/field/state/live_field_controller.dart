@@ -586,14 +586,18 @@ class LiveFieldController extends FieldController {
       can(Permission.taskSubmitTest) &&
       _units(t.id, _toDo).isNotEmpty;
 
+  /// Nobody checks their own work or that of somebody above them.
+  bool _mayCheck(Object? who) =>
+      who != me.id && !_superiors.any((s) => s.id == who);
+
   @override
   bool canVerify(FieldTask t) =>
       can(Permission.taskVerify) &&
-      t.assignee != me.id &&
       _units(t.id, _ready).isNotEmpty &&
-      // Nobody checks their own work.
-      !(_details[t.id]?.evidence.any((e) => e['uploaded_by'] == me.id) ??
-          false);
+      _mayCheck(t.assignee) &&
+      (_details[t.id]?.evidence ?? const []).every(
+        (e) => _mayCheck(e['uploaded_by']),
+      );
 
   @override
   Future<bool> toggleCheck(String id, int index) async => false;
