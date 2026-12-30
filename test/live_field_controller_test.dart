@@ -26,6 +26,10 @@ class _Backend {
   final asked = <String>[];
   final bodies = <String, Json>{};
   bool down = false;
+
+  /// The next new record arrives, but its answer does not.
+  bool loseAnswer = false;
+  final made = <String>[];
   int? refuse;
 
   late final answers = <String, Object>{
@@ -158,6 +162,18 @@ class _Backend {
     if (q.method != 'GET') {
       if (q.headers['content-type']?.startsWith('application/json') ?? false) {
         bodies[what] = jsonDecode(q.body) as Json;
+      }
+      if (what == 'POST /qms/issues' || what == 'POST /announcements') {
+        final id = bodies[what]!['id'] as String;
+        if (made.contains(id)) return _json({'code': 'exists'}, 409);
+        made.add(id);
+        if (answers[what] case final Json x) {
+          answers['GET /qms/issues/$id'] = answers[what] = {...x, 'id': id};
+        }
+        if (loseAnswer) {
+          loseAnswer = false;
+          throw http.ClientException('answer lost');
+        }
       }
       if (refuse case final status?) {
         return _json({'code': 'refused', 'title': 'No'}, status);
@@ -416,6 +432,7 @@ void main() {
       expect(made!.holder, Role.cm);
       expect(b.asked, isNot(contains('GET /users')), reason: 'not allowed');
       expect(b.bodies['POST /qms/issues'], {
+        'id': matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab]')),
         'title': 'Water',
         'description': 'By the door\nSince noon',
         'severity': 'critical',
@@ -427,6 +444,48 @@ void main() {
         ],
       });
     });
+  });
+
+  test('sending again after a lost answer makes it only once', () async {
+    final b = _amir();
+    final c = await b.open();
+    b
+      ..answers['POST /qms/issues'] = _issue('open')
+      ..loseAnswer = true;
+    Future<Issue?> send([String note = '']) => c.report(
+      problem: Choices.problems[1],
+      severity: Severity.high,
+      shots: [_photo],
+      note: note,
+    );
+    await expectLater(send(), throwsA(isA<FieldFailure>()));
+    expect((await send())!.title.en, 'Water');
+    expect(b.made, hasLength(1));
+    // The same again later, or other words, is another report.
+    await send();
+    await send('Still so');
+    expect(b.made, hasLength(3));
+
+    final gm = _Backend(Role.gm, {'sector_id': 's'});
+    final g = await gm.open();
+    gm.loseAnswer = true;
+    Future<bool> publish() =>
+        g.publish(title: 'Gate 4', body: '', urgent: false);
+    await expectLater(publish(), throwsA(isA<FieldFailure>()));
+    expect(await publish(), isTrue);
+    expect(gm.made, hasLength(1));
+  });
+
+  test('a new tent is there after pulling down', () async {
+    final b = _campManager();
+    final c = await b.open();
+    final tents = (b.answers['GET /tents/brief']! as Json)['items'] as List;
+    b.answers['GET /tents/brief'] = _Backend._list([
+      ...tents.cast<Json>(),
+      {'id': 't4', 'camp_id': 'c', 'number': 4, 'name': ''},
+    ]);
+    await c.refresh();
+    expect(c.places, hasLength(4));
   });
 
   group('A task', () {
