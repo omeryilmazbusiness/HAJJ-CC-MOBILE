@@ -1,10 +1,10 @@
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/i18n/lang.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/motion.dart';
 import '../../../core/ui/parts.dart';
-import '../data/mock_data.dart';
 import '../models/field_models.dart';
 import '../widgets/done.dart';
 import '../widgets/field_scope.dart';
@@ -18,6 +18,8 @@ class PersonPage extends StatelessWidget {
   final Person person;
 
   Future<void> _message(BuildContext context) async {
+    // Messages inside the app have no backend; the phone writes one instead.
+    if (context.field.isLive) return textNumber(context, person.phone);
     final sent = await context.openFieldSheet<bool>(
       AppColors.sky,
       MessageSheet(person: person),
@@ -98,7 +100,7 @@ class PersonPage extends StatelessWidget {
                 Reveal(
                   order: 2,
                   child: Text(
-                    '${context.t(p.role.label)} · ${context.t(p.place)}',
+                    '${context.t(roleLabel(p.role))} · ${context.t(p.place)}',
                     style: type(15, color: AppColors.mutedLight),
                   ),
                 ),
@@ -189,6 +191,23 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   final _on = {'sla': true, 'issue': true, 'news': true, 'sound': false};
   bool _leaving = false;
+  bool _busy = false;
+
+  Future<void> _setPhoto() async {
+    final field = context.field;
+    final file = await ImagePicker()
+        .pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 1000,
+          maxHeight: 1000,
+          imageQuality: 88,
+        )
+        .catchError((_) => null);
+    if (file == null || !mounted) return;
+    setState(() => _busy = true);
+    await context.attempt(() async => field.setPhoto(await file.readAsBytes()));
+    if (mounted) setState(() => _busy = false);
+  }
 
   Future<void> _signOut() async {
     if (_leaving) return;
@@ -204,7 +223,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final field = context.field, me = field.me, boss = field.boss;
     final l = context.l;
-    final up = roleLabel(field.role.superior);
+    final up = roleLabel(boss?.role);
     final inset = MediaQuery.paddingOf(context);
     final notify = [
       ('sla', l('Late tasks', 'المهام المتأخرة')),
@@ -236,6 +255,18 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
+                if (field.canSetPhoto)
+                  Center(
+                    child: _busy
+                        ? const SizedBox(height: 44, child: Orbit(size: 24))
+                        : IconBtn(
+                            'camera',
+                            key: const Key('set_photo'),
+                            label: l('Change photo', 'تغيير الصورة'),
+                            color: AppColors.skyLight,
+                            onTap: _setPhoto,
+                          ),
+                  ),
                 const SizedBox(height: 12),
                 Reveal(
                   order: 1,
@@ -253,30 +284,25 @@ class _SettingsPageState extends State<SettingsPage> {
                 Reveal(
                   order: 2,
                   child: Text(
-                    '${context.t(me.role.label)} · ${context.t(me.place)}',
+                    '${context.t(field.role.label)} · ${context.t(me.place)}',
                     textAlign: TextAlign.center,
                     style: type(15, color: AppColors.mutedLight),
                   ),
                 ),
                 const SizedBox(height: 12),
-                Reveal(
-                  order: 3,
-                  child: RowItem(
-                    leading: boss == null
-                        ? const Disc('person', color: AppColors.sky, size: 44)
-                        : Face(boss, size: 44),
-                    title: context.t(boss?.name ?? MockData.gpm),
-                    subtitle: Text(l('My ${up.en}', up.ar)),
-                    end: CallBtn(
-                      label: l('Call', 'اتصال'),
-                      onTap: () => callNumber(
-                        context,
-                        boss?.name ?? MockData.gpm,
-                        boss?.phone ?? MockData.gpmPhone,
+                if (boss != null)
+                  Reveal(
+                    order: 3,
+                    child: RowItem(
+                      leading: Face(boss, size: 44),
+                      title: context.t(boss.name),
+                      subtitle: Text(l('My ${up.en}', up.ar)),
+                      end: CallBtn(
+                        label: l('Call', 'اتصال'),
+                        onTap: () => callNumber(context, boss.name, boss.phone),
                       ),
                     ),
                   ),
-                ),
                 Reveal(
                   order: 4,
                   child: SettingRow(
@@ -285,22 +311,25 @@ class _SettingsPageState extends State<SettingsPage> {
                     end: const LangPick(),
                   ),
                 ),
-                Heading(
-                  l('Notify me', 'الإشعارات'),
-                  color: AppColors.sky,
-                  top: 12,
-                ),
-                for (final (i, (id, name)) in notify.indexed)
-                  Reveal(
-                    order: 5 + i,
-                    child: SettingRow(
-                      key: Key('notify_$id'),
-                      icon: id,
-                      label: name,
-                      toggled: _on[id],
-                      onTap: () => setState(() => _on[id] = !_on[id]!),
-                    ),
+                // Nothing is sent out yet, so nothing can be chosen.
+                if (!field.isLive)
+                  Heading(
+                    l('Notify me', 'الإشعارات'),
+                    color: AppColors.sky,
+                    top: 12,
                   ),
+                if (!field.isLive)
+                  for (final (i, (id, name)) in notify.indexed)
+                    Reveal(
+                      order: 5 + i,
+                      child: SettingRow(
+                        key: Key('notify_$id'),
+                        icon: id,
+                        label: name,
+                        toggled: _on[id],
+                        onTap: () => setState(() => _on[id] = !_on[id]!),
+                      ),
+                    ),
                 Heading(
                   l('App', 'التطبيق'),
                   color: const Color(0xFF64809E),

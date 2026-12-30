@@ -11,7 +11,7 @@ import 'package:flutter/foundation.dart';
 /// ```
 ///
 /// `--dart-define=MOCK_AUTH=true` skips the backend entirely: the login screen
-/// offers the offline demo accounts (Sector GM, Region Supervisor).
+/// offers the offline demo accounts on sample data.
 class AppConfig {
   const AppConfig({
     required this.apiBaseUrl,
@@ -19,6 +19,7 @@ class AppConfig {
     required this.requiredProfile,
     this.useMockAuth = false,
     this.requestTimeout = const Duration(seconds: 15),
+    this.uploadTimeout = const Duration(minutes: 2),
     this.refreshLeadTime = const Duration(seconds: 60),
   });
 
@@ -29,6 +30,9 @@ class AppConfig {
   /// Sign in with offline demo accounts instead of the backend.
   final bool useMockAuth;
   final Duration requestTimeout;
+
+  /// For photos and videos on a slow network.
+  final Duration uploadTimeout;
   final Duration refreshLeadTime;
 
   static const String _envApiBaseUrl = String.fromEnvironment('API_BASE_URL');

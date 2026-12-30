@@ -52,6 +52,7 @@ class AuthApiClient {
     String path, {
     required String method,
     Map<String, dynamic>? body,
+    Uint8List? bytes,
     String? accessToken,
   }) async {
     final uri = Uri.parse('${config.apiBaseUrl}$path');
@@ -59,17 +60,22 @@ class AuthApiClient {
       'Accept': 'application/json',
       'X-Tenant': config.tenantSlug,
       if (body != null) 'Content-Type': 'application/json',
+      if (bytes != null) 'Content-Type': 'application/octet-stream',
       if (accessToken != null && accessToken.isNotEmpty)
         'Authorization': 'Bearer $accessToken',
     };
 
     http.Response response;
     try {
-      final encodedBody = body != null ? jsonEncode(body) : null;
-      final future = method == 'POST'
-          ? _http.post(uri, headers: headers, body: encodedBody)
-          : _http.get(uri, headers: headers);
-      response = await future.timeout(config.requestTimeout);
+      final request = http.Request(method, uri)..headers.addAll(headers);
+      if (body != null) request.body = jsonEncode(body);
+      if (bytes != null) request.bodyBytes = bytes;
+      response = await _http
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(
+            bytes == null ? config.requestTimeout : config.uploadTimeout,
+          );
     } on TimeoutException {
       throw const AuthApiError(
         code: AuthErrorCode.timeout,
@@ -186,7 +192,8 @@ class AuthApiClient {
         );
         completer.complete(tokens);
       } catch (err, st) {
-        await tokenStore.clear();
+        // Without a connection the session is still good.
+        if (err is! AuthApiError || err.endsSession) await tokenStore.clear();
         completer.completeError(err, st);
       } finally {
         _refreshInFlight = null;
@@ -196,10 +203,47 @@ class AuthApiClient {
     return completer.future;
   }
 
+  /// Calls the API as the signed-in user, with a JSON [body] or with [bytes]
+  /// as they are.
+  Future<Map<String, dynamic>?> send(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    Uint8List? bytes,
+  }) => _authenticatedRequest(path, method: method, body: body, bytes: bytes);
+
+  /// Puts a file where the API said it may go. Our own token stays here.
+  Future<void> upload(
+    Uri uri,
+    Uint8List bytes,
+    Map<String, String> headers,
+  ) async {
+    http.Response response;
+    try {
+      response = await _http
+          .put(uri, headers: headers, body: bytes)
+          .timeout(config.uploadTimeout);
+    } catch (_) {
+      throw const AuthApiError(
+        code: AuthErrorCode.networkError,
+        message: 'Unable to reach the file storage.',
+        statusCode: 0,
+      );
+    }
+    if (response.statusCode >= 300) {
+      throw AuthApiError(
+        code: AuthErrorCode.unknownError,
+        message: 'Upload failed (${response.statusCode}).',
+        statusCode: response.statusCode,
+      );
+    }
+  }
+
   Future<Map<String, dynamic>?> _authenticatedRequest(
     String path, {
     required String method,
     Map<String, dynamic>? body,
+    Uint8List? bytes,
   }) async {
     var token = tokenStore.accessToken;
     if (token == null || token.isEmpty) {
@@ -212,6 +256,7 @@ class AuthApiClient {
         path,
         method: method,
         body: body,
+        bytes: bytes,
         accessToken: token,
       );
     } on AuthApiError catch (err) {
@@ -226,6 +271,7 @@ class AuthApiClient {
           path,
           method: method,
           body: body,
+          bytes: bytes,
           accessToken: refreshed.accessToken,
         );
       }

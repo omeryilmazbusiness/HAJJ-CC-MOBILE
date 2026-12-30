@@ -44,8 +44,11 @@ class AuthController extends ChangeNotifier {
           : AuthPhase.authenticated;
       _setState(nextPhase, profile);
       _scheduleSilentRefresh();
-    } catch (_) {
-      await apiClient.tokenStore.clear();
+    } catch (err) {
+      // Without a connection the next start tries again.
+      if (err is! AuthApiError || err.endsSession) {
+        await apiClient.tokenStore.clear();
+      }
       if (_disposed) return;
       _setState(AuthPhase.unauthenticated, null);
     }
@@ -138,13 +141,23 @@ class AuthController extends ChangeNotifier {
         if (!_disposed) {
           _scheduleSilentRefresh();
         }
-      } catch (_) {
+      } catch (err) {
         _cancelRefreshTimer();
-        if (!_disposed) {
+        if (_disposed) return;
+        if (err is AuthApiError && !err.endsSession) {
+          _scheduleSilentRefresh();
+        } else {
           _setState(AuthPhase.unauthenticated, null);
         }
       }
     });
+  }
+
+  /// The backend no longer accepts the session.
+  void sessionLost() {
+    _cancelRefreshTimer();
+    if (_disposed || _phase == AuthPhase.unauthenticated) return;
+    _setState(AuthPhase.unauthenticated, null);
   }
 
   void _cancelRefreshTimer() {

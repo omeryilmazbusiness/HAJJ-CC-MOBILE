@@ -5,8 +5,9 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/app_icon.dart';
 import '../../../core/ui/motion.dart';
 import '../../../core/ui/parts.dart';
-import '../data/mock_data.dart';
+import '../data/choices.dart';
 import '../models/field_models.dart';
+import '../state/field_controller.dart';
 import '../widgets/done.dart';
 import '../widgets/field_scope.dart';
 import '../widgets/rows.dart';
@@ -180,7 +181,7 @@ class _ReasonSheetState extends State<ReasonSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final to = roleLabel(context.field.role.superior);
+    final to = roleLabel(context.field.next);
     final ready = _reason != null || _text.text.trim().isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -188,7 +189,7 @@ class _ReasonSheetState extends State<ReasonSheet> {
         _Head(context.l('What stops you?', 'ما الذي يمنع الحل؟')),
         const SizedBox(height: 4),
         _Tiles([
-          for (final (i, r) in MockData.reasons.indexed)
+          for (final (i, r) in Choices.reasons.indexed)
             _Tile(
               key: Key('reason_$i'),
               icon: r.icon,
@@ -232,7 +233,7 @@ class ProblemSheet extends StatelessWidget {
       _Head(context.l('What is wrong?', 'ما المشكلة؟')),
       const SizedBox(height: 6),
       _Tiles([
-        for (final (i, p) in MockData.problems.indexed)
+        for (final (i, p) in Choices.problems.indexed)
           _Tile(
             key: Key('problem_$i'),
             icon: p.icon,
@@ -303,7 +304,8 @@ class NewsSheet extends StatelessWidget {
                         key: Key('news_read_${n.id}'),
                         label: context.l('Got it', 'قرأت وفهمت'),
                         color: AppColors.green,
-                        onTap: () => field.markRead(n.id),
+                        onTap: () =>
+                            context.attempt(() => field.markRead(n.id)),
                       ),
               ),
             ),
@@ -328,7 +330,10 @@ Future<void> openNews(BuildContext context) async {
   showDone(
     context,
     title: context.l('Published', 'تم النشر'),
-    detail: context.l('All of Arafat sees it.', 'يراه كل قطاع عرفات.'),
+    detail: context.l(
+      'All of ${context.field.me.place.en} sees it.',
+      'يراه كل من في ${context.field.me.place.ar}.',
+    ),
   );
 }
 
@@ -342,6 +347,8 @@ class ComposeSheet extends StatefulWidget {
 class _ComposeSheetState extends State<ComposeSheet> {
   final _title = TextEditingController(), _body = TextEditingController();
   bool _urgent = false;
+  bool _busy = false;
+  T? _error;
 
   @override
   void dispose() {
@@ -350,9 +357,30 @@ class _ComposeSheetState extends State<ComposeSheet> {
     super.dispose();
   }
 
+  Future<void> _publish() async {
+    final field = context.field;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    var sent = false;
+    try {
+      sent = await field.publish(
+        title: _title.text,
+        body: _body.text,
+        urgent: _urgent,
+      );
+    } on FieldFailure catch (e) {
+      _error = e.message;
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (sent) Navigator.of(context).pop(true);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final field = context.field;
+    final place = context.field.me.place;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -379,21 +407,16 @@ class _ComposeSheetState extends State<ComposeSheet> {
           toggled: _urgent,
           onTap: () => setState(() => _urgent = !_urgent),
         ),
+        if (_error case final e?)
+          Text(context.t(e), style: type(15, color: AppColors.redSoft)),
         const SizedBox(height: 14),
         Btn(
           key: const Key('news_publish'),
           icon: 'send',
           turnIcon: true,
-          label: context.l('Publish to Arafat', 'نشر لقطاع عرفات'),
-          onTap: _title.text.trim().isEmpty
-              ? null
-              : () => Navigator.of(context).pop(
-                  field.publish(
-                    title: _title.text,
-                    body: _body.text,
-                    urgent: _urgent,
-                  ),
-                ),
+          label: context.l('Publish to ${place.en}', 'نشر إلى ${place.ar}'),
+          busy: _busy,
+          onTap: _title.text.trim().isEmpty ? null : _publish,
         ),
       ],
     );
@@ -488,7 +511,7 @@ class ScoreRow extends StatelessWidget {
           ),
           const SizedBox(width: 14),
           SizedBox(
-            width: 30,
+            width: 38,
             child: Align(
               alignment: AlignmentDirectional.centerEnd,
               child: CountUp(score, style: figure(18, color: c)),
@@ -509,7 +532,7 @@ class RegionSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Person? boss;
-    for (final p in MockData.people) {
+    for (final p in context.field.team) {
       if (p.role == Role.sup && p.region == region.id) boss = p;
     }
     return Column(
@@ -531,7 +554,7 @@ class RegionSheet extends StatelessWidget {
           RowItem(
             leading: Face(p, size: 46),
             title: context.t(p.name),
-            subtitle: Text(context.t(p.role.label)),
+            subtitle: Text(context.t(roleLabel(p.role))),
             end: const AppIcon(
               'chevron',
               size: 20,
@@ -540,17 +563,16 @@ class RegionSheet extends StatelessWidget {
             ),
             onTap: () => Navigator.of(context).pop(p),
           ),
-        if (region.id == 'iq')
-          for (final (i, c) in MockData.camps.indexed)
-            Reveal(
-              order: i + 1,
-              child: ScoreRow(
-                name: c.id,
-                score: c.score,
-                nameWidth: 62,
-                height: 40,
-              ),
+        for (final (i, c) in context.field.campsOf(region).indexed)
+          Reveal(
+            order: i + 1,
+            child: ScoreRow(
+              name: c.short,
+              score: c.score,
+              nameWidth: 62,
+              height: 40,
             ),
+          ),
       ],
     );
   }
@@ -560,19 +582,17 @@ class RegionSheet extends StatelessWidget {
 class PlaceSheet extends StatelessWidget {
   const PlaceSheet({super.key});
 
-  static T allOf(Role role) => switch (role) {
+  static T allOf(FieldController field) => switch (field.role) {
     Role.gm => const T('All regions', 'كل المناطق'),
     Role.sup => const T('All camps', 'كل المخيمات'),
+    _ when field.isLive => const T('All tents', 'كل الخيام'),
     _ => const T('All blocks', 'كل المجمعات'),
   };
 
   @override
   Widget build(BuildContext context) {
     final field = context.field;
-    final all = [
-      Place('', allOf(field.role), field.score.total),
-      ...field.places,
-    ];
+    final all = [Place('', allOf(field), field.score.total), ...field.places];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -580,6 +600,7 @@ class PlaceSheet extends StatelessWidget {
           context.t(switch (field.role) {
             Role.gm => const T('Region', 'المنطقة'),
             Role.sup => const T('Camp', 'المخيم'),
+            _ when field.isLive => const T('Tent', 'الخيمة'),
             _ => const T('Block', 'المجمع'),
           }),
         ),

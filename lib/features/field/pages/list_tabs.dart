@@ -237,7 +237,7 @@ class _TeamTabState extends State<TeamTab> {
     final words = _search.text.trim().toLowerCase();
     final seen = [
       for (final p in team)
-        if ((_show == 'all' || p.role.name == _show) &&
+        if ((_show == 'all' || p.role?.name == _show) &&
             '${p.name.en} ${p.name.ar} ${p.place.en} ${p.place.ar}'
                 .toLowerCase()
                 .contains(words))
