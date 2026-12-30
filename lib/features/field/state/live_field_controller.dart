@@ -1,6 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../auth/models/auth_models.dart';
@@ -13,8 +14,9 @@ import 'field_controller.dart';
 /// The field screens on real data from HAJJ-CC-BE, which already keeps to the
 /// scope of the signed-in user.
 ///
-/// Reads everything once, then every [_every] what has changed, and
-/// everything but the places again every [_fresh].
+/// Reads everything once, then every [_every] what has changed, everything
+/// but the places again every [_fresh], and the places, which are many and
+/// hardly change, every [_freshPlaces] or when somebody asks.
 class LiveFieldController extends FieldController {
   LiveFieldController({
     required super.role,
@@ -33,6 +35,7 @@ class LiveFieldController extends FieldController {
 
   static const _every = Duration(seconds: 30);
   static const _fresh = Duration(minutes: 5);
+  static const _freshPlaces = Duration(hours: 1);
   static const _overlap = Duration(seconds: 10);
 
   /// Signed links change with every answer; one is kept while it works, so no
@@ -50,6 +53,7 @@ class LiveFieldController extends FieldController {
   LoadState _load = LoadState.loading;
   bool _stale = false;
   DateTime? _whole;
+  DateTime? _world;
   DateTime? _newestIssue;
   DateTime? _newestTask;
 
@@ -91,6 +95,7 @@ class LiveFieldController extends FieldController {
   Future<void> refresh() async {
     await _asking;
     _whole = null;
+    _world = null;
     if (_load == LoadState.failed) {
       _load = LoadState.loading;
       notifyListeners();
@@ -127,7 +132,8 @@ class LiveFieldController extends FieldController {
   }
 
   Future<void> _readAll() async {
-    final places = _map.sectors.isEmpty;
+    final seen = _world;
+    final places = seen == null || _map.now.difference(seen) > _freshPlaces;
     final [me, company, progress] = await Future.wait([
       _api.me(),
       _api.company(),
@@ -154,6 +160,7 @@ class LiveFieldController extends FieldController {
         ..regions = FieldMapper.byId(r)
         ..camps = FieldMapper.byId(c)
         ..tents = FieldMapper.byId(t);
+      _world = _map.now;
     }
     _whole = _map.now;
     _map.hours = company['issue_hours'] as Json? ?? const {};
@@ -407,6 +414,35 @@ class LiveFieldController extends FieldController {
     await look().catchError((_) {});
   }
 
+  /// What was sent last without an answer that it arrived. The very same sent
+  /// again keeps its id, so that the backend does not make it twice.
+  ({List<Object?> what, String id})? _unsure;
+
+  String _idFor(List<Object?> what) {
+    final last = _unsure;
+    if (last != null && listEquals(last.what, what)) return last.id;
+    final id = _newId();
+    _unsure = (what: what, id: id);
+    return id;
+  }
+
+  static final _random = Random.secure();
+
+  /// A random UUID (version 4).
+  static String _newId() {
+    final b = [for (var i = 0; i < 16; i++) _random.nextInt(256)];
+    b[6] = b[6] & 0x0f | 0x40;
+    b[8] = b[8] & 0x3f | 0x80;
+    final hex = [for (final x in b) x.toRadixString(16).padLeft(2, '0')].join();
+    return [
+      hex.substring(0, 8),
+      hex.substring(8, 12),
+      hex.substring(12, 16),
+      hex.substring(16, 20),
+      hex.substring(20),
+    ].join('-');
+  }
+
   static T _words(AuthApiError e) => switch (e.statusCode) {
     0 => const T('No connection. Try again.', 'لا يوجد اتصال. حاول مرة أخرى.'),
     409 => const T(
@@ -476,21 +512,38 @@ class LiveFieldController extends FieldController {
       (g) => g['scope_id'] == place,
       orElse: () => _grants.first,
     );
-    var id = '';
+    final title = problem.label.en;
+    final description = [
+      spot.trim(),
+      note.trim(),
+    ].where((s) => s.isNotEmpty).join('\n');
+    final id = _idFor([
+      title,
+      description,
+      severity,
+      at['scope_id'],
+      for (final s in shots) s.bytes,
+    ]);
     await _step(() async {
-      final made = await _api.createIssue({
-        'title': problem.label.en,
-        'description': [
-          spot.trim(),
-          note.trim(),
-        ].where((s) => s.isNotEmpty).join('\n'),
-        'severity': severity.name,
-        'item': problem.item,
-        'scope_kind': at['scope_type'],
-        'scope_id': at['scope_id'],
-        'photos': await _api.upload(shots),
-      });
-      id = made['id'] as String;
+      final photos = await _api.upload(shots);
+      Json made;
+      try {
+        made = await _api.createIssue({
+          'id': id,
+          'title': title,
+          'description': description,
+          'severity': severity.name,
+          'item': problem.item,
+          'scope_kind': at['scope_type'],
+          'scope_id': at['scope_id'],
+          'photos': photos,
+        });
+      } on AuthApiError catch (e) {
+        if (e.statusCode != 409) rethrow;
+        // The first try had arrived; only its answer was lost.
+        made = await _api.issue(id).catchError((_) => throw e);
+      }
+      _unsure = null;
       _rawIssues[id] = made;
       _rawIssues[id] = await _api.issue(id).catchError((_) => made);
     });
@@ -598,17 +651,26 @@ class LiveFieldController extends FieldController {
   }) async {
     final at = _grants.firstOrNull, name = title.trim(), text = body.trim();
     if (!canPublish || name.isEmpty || at == null) return false;
+    final id = _idFor([name, text, urgent, at['scope_id']]);
     await _step(() async {
-      final made = await _api.publish({
-        'title': name,
-        // The backend wants a text; the screens leave a repeated one out.
-        'body': text.isEmpty ? name : text,
-        'priority': urgent ? 'urgent' : 'normal',
-        'scope_kind': at['scope_type'],
-        for (final key in ['sector_id', 'region_id', 'camp_id']) key: ?at[key],
-      });
+      try {
+        await _api.publish({
+          'id': id,
+          'title': name,
+          // The backend wants a text; the screens leave a repeated one out.
+          'body': text.isEmpty ? name : text,
+          'priority': urgent ? 'urgent' : 'normal',
+          'scope_kind': at['scope_type'],
+          for (final key in ['sector_id', 'region_id', 'camp_id'])
+            key: ?at[key],
+        });
+      } on AuthApiError catch (e) {
+        // The first try had arrived; only its answer was lost.
+        if (e.statusCode != 409) rethrow;
+      }
+      _unsure = null;
       // Whoever wrote it has read it.
-      await _api.acknowledge(made['id'] as String).catchError((_) {});
+      await _api.acknowledge(id).catchError((_) {});
       _feed = await _api.feed();
     });
     return true;
