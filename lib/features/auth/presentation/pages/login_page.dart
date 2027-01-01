@@ -19,8 +19,9 @@ enum _FeedbackKind {
   networkError,
   timeout,
   unknownError,
-  ssoUnavailable,
   forgotPassword,
+  forgotPasswordSent,
+  forgotPasswordWho,
 }
 
 class _LoginFeedback {
@@ -130,10 +131,12 @@ class _LoginPageState extends State<LoginPage> {
         return t.timeoutError;
       case _FeedbackKind.unknownError:
         return t.unknownError;
-      case _FeedbackKind.ssoUnavailable:
-        return t.ssoUnavailable;
       case _FeedbackKind.forgotPassword:
         return t.forgotPasswordInfo;
+      case _FeedbackKind.forgotPasswordSent:
+        return t.forgotPasswordSent;
+      case _FeedbackKind.forgotPasswordWho:
+        return t.forgotPasswordWho;
     }
   }
 
@@ -201,8 +204,30 @@ class _LoginPageState extends State<LoginPage> {
     if (_feedback != null) setState(() => _feedback = null);
   }
 
-  void _inform(_FeedbackKind kind) =>
-      setState(() => _feedback = _LoginFeedback(kind: kind, isError: false));
+  void _inform(_FeedbackKind kind, {bool isError = false}) =>
+      setState(() => _feedback = _LoginFeedback(kind: kind, isError: isError));
+
+  /// Has a link to a new password mailed, where the backend can.
+  Future<void> _forgot() async {
+    final auth = widget.authController, who = _identifierController.text.trim();
+    if (auth is MockGmAuthController) {
+      return _inform(_FeedbackKind.forgotPassword);
+    }
+    if (who.isEmpty) return _inform(_FeedbackKind.forgotPasswordWho);
+    setState(() => _submitting = true);
+    try {
+      final can = await auth.apiClient.canResetPassword();
+      if (can) await auth.apiClient.forgotPassword(who);
+      if (!mounted) return;
+      _inform(
+        can ? _FeedbackKind.forgotPasswordSent : _FeedbackKind.forgotPassword,
+      );
+    } on AuthApiError catch (e) {
+      if (mounted) _inform(_mapErrorToFeedback(e.code), isError: true);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -294,9 +319,7 @@ class _LoginPageState extends State<LoginPage> {
                 const SizedBox(width: 12),
                 Tap(
                   key: const Key('login_forgot_password_button'),
-                  onTap: _submitting
-                      ? null
-                      : () => _inform(_FeedbackKind.forgotPassword),
+                  onTap: _submitting ? null : _forgot,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Text(
@@ -325,25 +348,7 @@ class _LoginPageState extends State<LoginPage> {
             onTap: _cooldownSeconds > 0 ? null : _handleSubmit,
           ),
         ),
-        const SizedBox(height: 8),
-        Reveal(
-          order: 7,
-          child: Tap(
-            key: const Key('login_sso_button'),
-            onTap: _submitting
-                ? null
-                : () => _inform(_FeedbackKind.ssoUnavailable),
-            child: SizedBox(
-              height: 48,
-              child: Center(
-                child: Text(
-                  t.ssoButton,
-                  style: type(15, color: AppColors.skyPale),
-                ),
-              ),
-            ),
-          ),
-        ),
+        const SizedBox(height: 20),
         // Offline preview: sign straight in as one of the demo accounts.
         if (widget.authController case final MockGmAuthController mock)
           _DemoAccounts(onPick: _submitting ? null : mock.loginAs),

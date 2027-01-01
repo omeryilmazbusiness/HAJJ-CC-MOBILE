@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/phone/phone.dart';
+import '../data/outbox.dart';
 import '../models/field_models.dart';
 import '../models/permissions.dart';
 import 'sample_field_controller.dart';
@@ -51,6 +53,28 @@ abstract class FieldController extends ChangeNotifier {
   /// The last try to read news failed; what is shown may be old.
   bool get isStale => false;
   Future<void> refresh() async {}
+
+  /// What was done here and the backend does not have yet, the oldest first.
+  List<Waiting> get waiting => const [];
+
+  /// Whether something about this issue, task or announcement still waits.
+  bool waits(String id) => waiting.any((w) => w.about == id);
+
+  /// Tries again what the backend refused.
+  Future<void> sendAgain(Waiting w) async {}
+  Future<void> forget(Waiting w) async {}
+
+  /// The phone that this runs on; null on sample data.
+  Phone? get phone => null;
+
+  /// Whether this person wants notifications on this phone.
+  bool get notifies => false;
+
+  /// Asks for them, or stops them. Has to run straight from a tap.
+  Future<void> setNotifies(bool on) async {}
+
+  /// Makes sure that what a notification was about can be shown.
+  Future<bool> bring(String kind, String id) async => false;
 
   /// Reads what only the page of one task shows.
   Future<void> openTask(String id) async {}
@@ -197,6 +221,13 @@ abstract class FieldController extends ChangeNotifier {
   /// Sends the photos of the whole task, or of the [check] of its list.
   Future<bool> finishTask(String id, List<Shot> shots, {Check? check});
   Future<bool> verifyTask(String id);
+
+  /// The places of a task that somebody sent in to be checked.
+  List<Check> toCheck(FieldTask t) => const [];
+
+  /// Gives the work back with a word about what is missing. Without [places]
+  /// all of it goes back.
+  Future<bool> returnTask(String id, String note, {Set<String>? places});
 
   // Announcements ----------------------------------------------------------
 

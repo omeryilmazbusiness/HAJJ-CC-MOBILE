@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../phone/phone.dart';
+
 enum AppLocale { en, ar }
 
 class AppStrings {
@@ -11,7 +13,6 @@ class AppStrings {
     required this.keepSignedIn,
     required this.forgotPassword,
     required this.signInButton,
-    required this.ssoButton,
     required this.missingCredentials,
     required this.invalidCredentials,
     required this.profileNotAuthorized,
@@ -21,8 +22,9 @@ class AppStrings {
     required this.networkError,
     required this.timeoutError,
     required this.unknownError,
-    required this.ssoUnavailable,
     required this.forgotPasswordInfo,
+    required this.forgotPasswordSent,
+    required this.forgotPasswordWho,
     required this.passwordMismatch,
     required this.passwordTooWeak,
     required this.currentPasswordIncorrect,
@@ -43,7 +45,6 @@ class AppStrings {
   final String keepSignedIn;
   final String forgotPassword;
   final String signInButton;
-  final String ssoButton;
 
   final String missingCredentials;
   final String invalidCredentials;
@@ -54,8 +55,9 @@ class AppStrings {
   final String networkError;
   final String timeoutError;
   final String unknownError;
-  final String ssoUnavailable;
   final String forgotPasswordInfo;
+  final String forgotPasswordSent;
+  final String forgotPasswordWho;
   final String passwordMismatch;
   final String passwordTooWeak;
   final String currentPasswordIncorrect;
@@ -85,7 +87,6 @@ class AppStrings {
     keepSignedIn: 'Stay signed in',
     forgotPassword: 'Forgot?',
     signInButton: 'Sign in',
-    ssoButton: 'Company SSO',
     missingCredentials:
         'Please enter both your Email or Staff ID and password.',
     invalidCredentials: 'Invalid credentials or account temporarily locked. Please check your details and try again.',
@@ -100,8 +101,10 @@ class AppStrings {
     timeoutError:
         'The authentication server did not respond in time. Please try again.',
     unknownError: 'Authentication failed. Please try again.',
-    ssoUnavailable: 'Company SSO is not configured for this environment. Please sign in with your EMAAR credentials.',
     forgotPasswordInfo: 'Password recovery is managed through the GPM Office.',
+    forgotPasswordSent:
+        'If this account exists, an email with a link is on its way.',
+    forgotPasswordWho: 'Write your email first, then tap “Forgot?”.',
     passwordMismatch: 'New password and confirmation do not match.',
     passwordTooWeak: 'Password must be at least 12 characters and include uppercase, lowercase, number, and symbol.',
     currentPasswordIncorrect: 'Current password is incorrect.',
@@ -123,7 +126,6 @@ class AppStrings {
     keepSignedIn: 'البقاء متصلاً',
     forgotPassword: 'نسيت؟',
     signInButton: 'تسجيل الدخول',
-    ssoButton: 'الدخول الموحّد للشركة',
     missingCredentials:
         'يرجى إدخال البريد الإلكتروني أو الرقم الوظيفي وكلمة المرور.',
     invalidCredentials: 'بيانات الدخول غير صحيحة أو أن الحساب مقفل مؤقتاً. يرجى التحقق والمحاولة مجدداً.',
@@ -135,9 +137,11 @@ class AppStrings {
     networkError: 'تعذّر الاتصال بالخادم. تحقق من الاتصال وحاول مجدداً.',
     timeoutError: 'انتهت مهلة الاتصال بخادم المصادقة. يرجى المحاولة مرة أخرى.',
     unknownError: 'فشلت عملية المصادقة. يرجى المحاولة مجدداً.',
-    ssoUnavailable: 'الدخول الموحّد (SSO) غير مفعّل في هذه البيئة. يرجى تسجيل الدخول ببيانات حساب إعمار.',
     forgotPasswordInfo:
         'تتم معالجة طلبات استعادة كلمة المرور عبر مكتب إدارة المشاريع (GPM).',
+    forgotPasswordSent:
+        'إذا كان هذا الحساب موجوداً، فستصلك رسالة بريد إلكتروني فيها رابط.',
+    forgotPasswordWho: 'اكتب بريدك الإلكتروني أولاً، ثم اضغط «نسيت؟».',
     passwordMismatch: 'كلمة المرور الجديدة وتأكيدها غير متطابقين.',
     passwordTooWeak: 'يجب أن تتكون كلمة المرور من 12 حرفاً على الأقل وتشمل حرفاً كبيراً وصغيراً ورقماً ورمزاً.',
     currentPasswordIncorrect: 'كلمة المرور الحالية غير صحيحة.',
@@ -153,6 +157,20 @@ class AppStrings {
 }
 
 class LocaleController extends ChangeNotifier {
+  /// Starts in the language of the [phone], or the one chosen last time.
+  LocaleController({this._phone}) {
+    if (_phone?.language.toLowerCase().startsWith('ar') ?? false) {
+      _locale = AppLocale.ar;
+    }
+    _phone?.read(_key).then((kept) {
+      final chosen = AppLocale.values.asNameMap()[kept?.json];
+      if (chosen != null && !_picked) _show(chosen);
+    }).ignore();
+  }
+
+  static const _key = 'language';
+  final Phone? _phone;
+  bool _picked = false;
   AppLocale _locale = AppLocale.en;
 
   AppLocale get locale => _locale;
@@ -163,6 +181,12 @@ class LocaleController extends ChangeNotifier {
       _locale == AppLocale.ar ? AppStrings.ar : AppStrings.en;
 
   void setLocale(AppLocale next) {
+    _picked = true;
+    _phone?.write(_key, next.name).ignore();
+    _show(next);
+  }
+
+  void _show(AppLocale next) {
     if (_locale == next) return;
     _locale = next;
     notifyListeners();

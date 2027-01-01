@@ -16,9 +16,10 @@ COPY pubspec.yaml pubspec.lock ./
 RUN flutter pub get
 COPY . .
 RUN MOCK="${MOCK_AUTH:-$([ -z "$API_BASE_URL" ] && echo true || echo false)}" && \
-    flutter build web --release --pwa-strategy=none \
+    flutter build web --release --pwa-strategy=none --no-web-resources-cdn \
       --dart-define=MOCK_AUTH=$MOCK \
-      ${API_BASE_URL:+--dart-define=API_BASE_URL=$API_BASE_URL}
+      ${API_BASE_URL:+--dart-define=API_BASE_URL=$API_BASE_URL} && \
+    dart run tool/precache.dart build/web
 
 FROM nginx:alpine
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template

@@ -2,5 +2,10 @@ server {
   listen ${PORT};
   root /usr/share/nginx/html;
   index index.html;
+  # Compressed on the way: a phone on a slow network gets the app sooner.
+  gzip on;
+  gzip_types application/javascript application/json application/wasm text/css font/ttf application/octet-stream;
+  gzip_min_length 1024;
+  # The service worker keeps the files; the browser only asks whether they changed.
   location / { try_files $uri $uri/ /index.html; add_header Cache-Control "no-cache"; }
 }

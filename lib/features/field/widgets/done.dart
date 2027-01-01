@@ -38,6 +38,25 @@ void showDone(
   );
 }
 
+/// As [showDone] for something about [id]: says when it still waits on the
+/// phone.
+void showSent(BuildContext context, String id, String detail) {
+  final waits = context.field.waits(id);
+  showDone(
+    context,
+    title: waits
+        ? context.l('Saved', 'تم الحفظ')
+        : context.l('Sent', 'تم الإرسال'),
+    detail: waits
+        ? context.l(
+            'Goes out by itself once there is a connection.',
+            'يُرسل تلقائياً عند عودة الاتصال.',
+          )
+        : detail,
+    color: waits ? AppColors.amber : AppColors.green,
+  );
+}
+
 /// Opens the phone's own messages to a number.
 Future<void> textNumber(BuildContext context, String phone) async {
   try {

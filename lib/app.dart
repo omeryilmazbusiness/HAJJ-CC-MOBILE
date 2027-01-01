@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/config/app_config.dart';
 import 'core/i18n/app_locale.dart';
 import 'core/i18n/lang.dart';
+import 'core/phone/phone.dart';
 import 'core/theme/app_theme.dart';
 import 'core/ui/motion.dart';
 import 'core/ui/parts.dart';
@@ -25,7 +26,11 @@ class HajjMobileApp extends StatefulWidget {
     this.localeController,
     this.useMockGm,
     this.initialMockRole,
+    this.phone,
   });
+
+  /// The phone this runs on; another one in tests.
+  final Phone? phone;
 
   final AuthController? authController;
   final LocaleController? localeController;
@@ -52,6 +57,7 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
   late final bool _ownsLocaleController;
   AuthApiClient? _ownedApiClient;
   AuthController? _authController;
+  late final Phone _phone = widget.phone ?? Phone.real();
   late final LocaleController _localeController;
   final _navigator = GlobalKey<NavigatorState>();
   static const double _maxWidth = 480;
@@ -64,7 +70,8 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
         (widget.authController == null &&
             AppConfig.fromEnvironment().useMockAuth);
     _ownsLocaleController = widget.localeController == null;
-    _localeController = widget.localeController ?? LocaleController();
+    _localeController =
+        widget.localeController ?? LocaleController(phone: _phone);
 
     _ownsAuthController = widget.authController == null;
     if (_useMockGm) {
@@ -89,7 +96,10 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
         config: config,
         tokenStore: SecureTokenStore(),
       );
-      _authController = AuthController(apiClient: _ownedApiClient!);
+      _authController = AuthController(
+        apiClient: _ownedApiClient!,
+        phone: _phone,
+      );
       _authController!.initialize();
     }
     _authController!.addListener(_onAuth);
@@ -219,6 +229,9 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
               role: role,
               api: FieldApi(auth.apiClient),
               permissions: user.permissions,
+              userId: user.id,
+              phone: _phone,
+              keeps: auth.apiClient.tokenStore.isRemembered,
               onSessionLost: auth.sessionLost,
             ),
       onSignOut: auth.logout,

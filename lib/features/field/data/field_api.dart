@@ -75,40 +75,46 @@ class FieldApi {
 
   // Tasks ------------------------------------------------------------------
 
-  Future<void> sendUnit(String task, String unit, List<Shot> shots) async {
-    final photos = await upload(shots, task: task, unit: unit);
-    for (final p in photos) {
-      await _one('POST', '/tasks/$task/units/$unit/evidence', {
-        'kind': 'photo',
-        ...p,
-      });
-    }
-    await _one('POST', '/tasks/$task/units/$unit/submit-test');
-  }
+  Future<void> addEvidence(String task, String unit, Json photo) => _one(
+    'POST',
+    '/tasks/$task/units/$unit/evidence',
+    {'kind': 'photo', ...photo},
+  );
+
+  Future<void> sendUnit(String task, String unit) =>
+      _one('POST', '/tasks/$task/units/$unit/submit-test');
+
+  Future<void> returnUnit(String task, String unit, String note) =>
+      _one('POST', '/tasks/$task/units/$unit/return', {'note': note});
 
   Future<void> verifyUnit(String task, String unit) =>
       _one('POST', '/tasks/$task/units/$unit/verify');
 
   // Announcements and me ---------------------------------------------------
 
-  Future<void> acknowledge(String id) =>
-      _one('POST', '/announcements/$id/acknowledge');
+  Future<void> acknowledge(String id) async {
+    await _one('POST', '/announcements/$id/acknowledge');
+  }
+
   Future<Json> publish(Json announcement) =>
       _one('POST', '/announcements', {...announcement, 'publish': true});
   Future<void> setPhoto(Uint8List picture) =>
       _client.send('PUT', '$_v1/me/photo', bytes: picture);
 
+  // This phone -------------------------------------------------------------
+
+  Future<String> pushKey() async =>
+      (await _one('GET', '/push/key'))['key'] as String;
+  Future<void> saveDevice(String id, Json device) =>
+      _one('PUT', '/me/devices/$id', device);
+  Future<void> removeDevice(String id) => _one('DELETE', '/me/devices/$id');
+
   // Files ------------------------------------------------------------------
 
   /// Puts what the camera took into the storage and answers where it is, as
   /// an issue or the evidence of a [unit] of a [task] names it.
-  Future<List<Json>> upload(List<Shot> shots, {String? task, String? unit}) =>
-      Future.wait([
-        for (final s in shots)
-          if (s.bytes case final bytes?) _put(s, bytes, task, unit),
-      ]);
-
-  Future<Json> _put(Shot s, Uint8List bytes, String? task, String? unit) async {
+  Future<Json> upload(Shot s, {String? task, String? unit}) async {
+    final bytes = s.bytes!;
     final type = contentTypeOf(bytes, video: s.isVideo);
     final slot = await _one('POST', '/media/uploads', {
       'purpose': task != null

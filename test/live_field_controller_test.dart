@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hajj_cc_mobile/core/config/app_config.dart';
+import 'package:hajj_cc_mobile/core/phone/phone.dart';
+import 'package:hajj_cc_mobile/core/phone/phone_memory.dart';
 import 'package:hajj_cc_mobile/features/auth/data/auth_api_client.dart';
 import 'package:hajj_cc_mobile/features/auth/data/token_store.dart';
 import 'package:hajj_cc_mobile/features/field/data/choices.dart';
@@ -31,6 +33,9 @@ class _Backend {
   bool loseAnswer = false;
   final made = <String>[];
   int? refuse;
+
+  /// This one step is refused, as it was taken already.
+  String? refuseOnly;
 
   late final answers = <String, Object>{
     'GET /me': {
@@ -175,6 +180,7 @@ class _Backend {
           throw http.ClientException('answer lost');
         }
       }
+      if (what == refuseOnly) return _json({'code': 'taken'}, 409);
       if (refuse case final status?) {
         return _json({'code': 'refused', 'title': 'No'}, status);
       }
@@ -198,6 +204,8 @@ class _Backend {
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
 
+  final phone = MemoryPhone();
+
   Future<LiveFieldController> open({void Function()? onSessionLost}) async {
     final store = MemoryTokenStore();
     await store.saveSession(
@@ -220,6 +228,8 @@ class _Backend {
         ),
       ),
       permissions: role.defaultPermissions,
+      userId: 'me',
+      phone: phone,
       onSessionLost: onSessionLost,
       clock: () => _now,
     );
@@ -315,6 +325,13 @@ Json _unit(int n, String status) => {
   'camp_id': 'c',
   'tent_id': 't$n',
 };
+
+/// Lets everything that runs by itself come to an end.
+Future<void> _settle() async {
+  for (var i = 0; i < 200; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -458,13 +475,14 @@ void main() {
       shots: [_photo],
       note: note,
     );
-    await expectLater(send(), throwsA(isA<FieldFailure>()));
-    expect((await send())!.title.en, 'Water');
-    expect(b.made, hasLength(1));
-    // The same again later, or other words, is another report.
+    final first = await send();
+    expect(c.waits(first!.id), isTrue);
+    await c.refresh();
+    expect(c.waiting, isEmpty);
+    expect(b.made, [first.id]);
+    // The same again later is another report.
     await send();
-    await send('Still so');
-    expect(b.made, hasLength(3));
+    expect(b.made, hasLength(2));
 
     final gm = _Backend(Role.gm, {'sector_id': 's'});
     final g = await gm.open();
@@ -497,7 +515,6 @@ void main() {
           _unit(3, 'cancelled'),
         ]);
       final c = await b.open();
-      expect(c.canFinish(c.task('k')!), isFalse, reason: 'not read yet');
       await c.openTask('k');
       final t = c.task('k')!;
       expect(t.late, isTrue);
@@ -549,6 +566,142 @@ void main() {
     });
   });
 
+  group('Without a connection', () {
+    test('the app opens with what it knew, and work goes out later', () async {
+      final b = _campManager()
+        ..issue(_issue('in_progress'))
+        ..task(_task('open', 'me'), [_unit(1, 'open')]);
+      final before = await b.open();
+      await _settle();
+      b.down = true;
+      await before.finishTask('k', [_photo]);
+      await before.sendFix('i', [_photo], 'New pump');
+      expect(before.issue('i')!.status, IssueStatus.inReview);
+      expect(before.task('k')!.status, TaskStatus.toCheck);
+
+      // The app is closed and opened again, still without a connection.
+      final c = await b.open();
+      expect(c.isStale, isTrue);
+      expect(c.me.name.en, 'Ibrahim Kaya');
+      expect(c.places, hasLength(3));
+      expect(c.waiting, hasLength(2));
+      expect(c.issue('i')!.note, 'New pump');
+      expect(c.issue('i')!.fix.single.bytes, _photo.bytes);
+      expect(c.task('k')!.due.en, startsWith('Waits'));
+      expect(c.canFinish(c.task('k')!), isFalse);
+
+      b
+        ..asked.clear()
+        ..down = false;
+      b.phone.happens('wake');
+      await _settle();
+      expect(c.waiting, isEmpty);
+      expect(
+        b.asked,
+        containsAllInOrder([
+          'PUT bucket',
+          'POST /tasks/k/units/u1/evidence',
+          'POST /tasks/k/units/u1/submit-test',
+          'PUT bucket',
+          'POST /qms/issues/i/submit',
+        ]),
+      );
+      expect(b.phone.kept.keys.where((k) => k.startsWith('out:')), isEmpty);
+      expect(b.phone.kept.keys.where((k) => k.startsWith('files:')), isEmpty);
+    });
+
+    test('a report is there at once', () async {
+      final b = _amir();
+      final c = await b.open();
+      b.down = true;
+      final i = await c.report(
+        problem: Choices.problems[1],
+        severity: Severity.high,
+        shots: [_photo],
+      );
+      expect((i!.spot.en, i.holder), ('Tent 001', Role.cm));
+      expect(i.photo.bytes, _photo.bytes);
+      expect(c.isMine(i), isFalse);
+    });
+
+    test('what the backend refuses later waits for a decision', () async {
+      final b = _campManager()..issue(_issue('in_progress'));
+      final c = await b.open();
+      b.down = true;
+      await c.block('i', const T('Locked', 'Locked'));
+      expect(c.issue('i')!.holder, Role.sup);
+      b
+        ..down = false
+        ..refuse = 403;
+      await c.refresh();
+      expect(c.waiting.single.refused!.en, 'You cannot do this here.');
+      expect(c.issue('i')!.holder, Role.cm, reason: 'as it stands there');
+      b.refuse = null;
+      await c.sendAgain(c.waiting.single);
+      expect(c.waiting, isEmpty);
+    });
+
+    test('a step that arrived without an answer is not taken twice', () async {
+      final b = _campManager()..issue(_issue('in_progress'));
+      final c = await b.open();
+      b.down = true;
+      await c.sendFix('i', [_photo], '');
+      b
+        ..down = false
+        ..refuseOnly = 'POST /qms/issues/i/submit'
+        ..issue(_issue('resolved', log: [_log('submitted', 'manager')]));
+      await c.refresh();
+      expect(c.waiting, isEmpty);
+    });
+  });
+
+  test('work goes back with a word, and says so to who did it', () async {
+    final b = _campManager()
+      ..task(_task('ready_to_test', 'amir', total: 2), [
+        _unit(1, 'ready_to_test'),
+        _unit(2, 'ready_to_test'),
+      ]);
+    final c = await b.open();
+    await c.openTask('k');
+    final t = c.task('k')!;
+    expect(c.toCheck(t).map((p) => p.id), ['u1', 'u2']);
+    expect(await c.returnTask('k', ' '), isFalse);
+    expect(await c.returnTask('k', 'Too dark', places: {'u2'}), isTrue);
+    expect(b.bodies['POST /tasks/k/units/u2/return'], {'note': 'Too dark'});
+    expect(b.asked, isNot(contains('POST /tasks/k/units/u1/return')));
+
+    final mine = _amir()
+      ..task(_task('in_progress', 'me'), [
+        {..._unit(1, 'in_progress'), 'return_note': 'Too dark'},
+      ]);
+    final a = await mine.open();
+    await a.openTask('k');
+    expect(a.task('k')!.back, 'Too dark');
+  });
+
+  test('a phone is named once the person allows it', () async {
+    final b = _amir();
+    b.phone
+      ..notifyState = NotifyState.ask
+      ..language = 'tr-TR';
+    b.answers['GET /push/key'] = {'key': 'k'};
+    final c = await b.open();
+    await _settle();
+    expect(b.asked, isNot(contains('GET /push/key')));
+    await c.setNotifies(true);
+    expect(c.notifies, isTrue);
+    final id = b.phone.kept['device']!.json;
+    expect(b.bodies['PUT /me/devices/$id'], {
+      'endpoint': 'https://push/k',
+      'p256dh': 'p',
+      'auth': 'a',
+      'language': 'tr-TR',
+    });
+    await c.setNotifies(false);
+    expect(c.notifies, isFalse);
+    expect(b.asked, contains('DELETE /me/devices/$id'));
+  });
+
   group('Trouble', () {
     test('without a connection nothing opens, then a retry helps', () async {
       final b = _campManager()..down = true;
@@ -566,16 +719,13 @@ void main() {
       await c.refresh();
       expect(c.isStale, isTrue);
       expect(c.issues(), hasLength(1));
-      await expectLater(
-        c.takeIssue('i'),
-        throwsA(
-          isA<FieldFailure>().having(
-            (e) => e.message.en,
-            'words',
-            startsWith('No connection'),
-          ),
-        ),
-      );
+      expect(await c.takeIssue('i'), isTrue);
+      expect(c.issue('i')!.status, IssueStatus.working);
+      expect(c.issue('i')!.left.en, startsWith('Waits'));
+      b.down = false;
+      await c.refresh();
+      expect(b.asked, contains('POST /qms/issues/i/start'));
+      expect(c.waiting, isEmpty);
     });
 
     test('a step somebody else took first shows how it stands', () async {

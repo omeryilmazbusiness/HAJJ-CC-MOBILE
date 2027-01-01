@@ -2,6 +2,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/i18n/lang.dart';
+import '../../../core/phone/phone.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/motion.dart';
 import '../../../core/ui/parts.dart';
@@ -209,8 +210,30 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) setState(() => _busy = false);
   }
 
+  Future<void> _install(Phone phone) async {
+    if (phone.install == Install.byHand) {
+      await context.openFieldSheet<void>(AppColors.sky, const InstallSheet());
+    } else {
+      await phone.installNow();
+      if (mounted) setState(() {});
+    }
+  }
+
+  bool _warned = false;
+
   Future<void> _signOut() async {
     if (_leaving) return;
+    final left = context.field.waiting.length;
+    if (left > 0 && !_warned) {
+      _warned = true;
+      context.say(
+        T(
+          '$left not sent yet. They stay on this phone and go out when you sign in here again. Tap once more to sign out.',
+          '$left لم تُرسل بعد. ستبقى على هذا الهاتف وتُرسل عند تسجيل دخولك هنا مجدداً. اضغط مرة أخرى للخروج.',
+        ),
+      );
+      return;
+    }
     setState(() => _leaving = true);
     try {
       await widget.onSignOut();
@@ -311,7 +334,48 @@ class _SettingsPageState extends State<SettingsPage> {
                     end: const LangPick(),
                   ),
                 ),
-                // Nothing is sent out yet, so nothing can be chosen.
+                if (field.phone case final phone?) ...[
+                  if (phone.notifyState != NotifyState.no)
+                    Reveal(
+                      order: 5,
+                      child: SettingRow(
+                        key: const Key('settings_notify'),
+                        icon: 'bell',
+                        label: l('Notifications', 'الإشعارات'),
+                        toggled: field.notifies,
+                        onTap: () => field.notifies
+                            ? field.setNotifies(false)
+                            : turnOnNotices(context),
+                      ),
+                    ),
+                  if (phone.install != Install.no)
+                    Reveal(
+                      order: 6,
+                      child: SettingRow(
+                        key: const Key('settings_install'),
+                        icon: 'phone',
+                        label: l(
+                          'Add to Home Screen',
+                          'إضافة إلى الشاشة الرئيسية',
+                        ),
+                        onTap: () => _install(phone),
+                      ),
+                    ),
+                  if (field.waiting.isNotEmpty)
+                    SettingRow(
+                      key: const Key('settings_waiting'),
+                      icon: 'sla',
+                      label: l('Not sent yet', 'لم يُرسل بعد'),
+                      end: Text(
+                        '${field.waiting.length}',
+                        style: figure(18, color: AppColors.amber),
+                      ),
+                      onTap: () => context.openFieldSheet<void>(
+                        AppColors.amber,
+                        const WaitingSheet(),
+                      ),
+                    ),
+                ],
                 if (!field.isLive)
                   Heading(
                     l('Notify me', 'الإشعارات'),

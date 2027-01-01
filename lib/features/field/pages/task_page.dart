@@ -13,6 +13,7 @@ import '../widgets/field_scope.dart';
 import '../widgets/media.dart';
 import '../widgets/rows.dart';
 import 'capture_page.dart';
+import 'sheets.dart';
 import 'team_pages.dart';
 
 /// One task: how far it is, the list to tick, who does it and who checks it.
@@ -53,10 +54,29 @@ class _TaskPageState extends State<TaskPage> {
     );
     if (result == null || !mounted) return;
     final who = roleLabel(field.person(t.checker)?.role);
+    showSent(
+      context,
+      t.id,
+      context.l('${who.en} checks it.', 'يتحقق منه ${who.ar}.'),
+    );
+  }
+
+  Future<void> _return(FieldTask t) async {
+    final field = context.field;
+    final done = await context.openFieldSheet<bool>(
+      AppColors.amber,
+      ReturnSheet(task: t.id, places: field.toCheck(t)),
+    );
+    if (done != true || !mounted) return;
     showDone(
       context,
-      title: context.l('Sent', 'تم الإرسال'),
-      detail: context.l('${who.en} checks it.', 'يتحقق منه ${who.ar}.'),
+      color: AppColors.amber,
+      icon: 'undo',
+      title: context.l('Sent back', 'تمت الإعادة'),
+      detail: switch (field.person(t.assignee)) {
+        final p? => context.t(p.name),
+        null => null,
+      },
     );
   }
 
@@ -205,6 +225,23 @@ class _TaskPageState extends State<TaskPage> {
                   ],
                 ),
               ),
+              if (t.back case final why? when t.status == TaskStatus.open)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Row(
+                    key: const Key('task_back'),
+                    children: [
+                      const AppIcon('undo', size: 20, color: AppColors.amber),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          why,
+                          style: type(16, line: 23, color: AppColors.amber),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               if (photo != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 18),
@@ -286,6 +323,18 @@ class _TaskPageState extends State<TaskPage> {
                     label: l('Looks good', 'اعتماد'),
                     busy: _busy,
                     onTap: () => _verify(t),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 136,
+                  child: Btn(
+                    key: const Key('task_return'),
+                    kind: BtnKind.soft,
+                    softColor: AppColors.amber,
+                    icon: 'undo',
+                    label: l('Send back', 'إعادة'),
+                    onTap: _busy ? null : () => _return(t),
                   ),
                 ),
               ],

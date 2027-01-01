@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/i18n/lang.dart';
+import '../../../core/phone/phone.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/app_icon.dart';
 import '../../../core/ui/motion.dart';
@@ -14,8 +16,10 @@ import '../widgets/field_scope.dart';
 import '../widgets/rows.dart';
 import 'capture_page.dart';
 import 'home_tab.dart';
+import 'issue_page.dart';
 import 'list_tabs.dart';
 import 'sheets.dart';
+import 'task_page.dart';
 import 'team_pages.dart';
 
 typedef _Tab = ({String id, String icon, String label, int badge, Widget page});
@@ -50,8 +54,38 @@ class _FieldShellState extends State<FieldShell> {
   int _tab = 0;
   int _from = 0;
 
+  /// Somewhere inside, where pages can be opened from.
+  final _inside = GlobalKey();
+  StreamSubscription<String>? _events;
+
+  @override
+  void initState() {
+    super.initState();
+    _events = _field.phone?.events.listen((e) {
+      if (e.split(':') case [final kind, final id]) unawaited(_show(kind, id));
+    });
+  }
+
+  /// Opens what a notification was about.
+  Future<void> _show(String kind, String id) async {
+    while (_field.load != LoadState.ready) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (!mounted) return;
+    }
+    final there = await _field.bring(kind, id);
+    await WidgetsBinding.instance.endOfFrame;
+    final context = _inside.currentContext;
+    if (!there || context == null || !context.mounted) return;
+    await switch (kind) {
+      'issue' => context.openField<void>(IssuePage(id: id)),
+      'task' => context.openField<void>(TaskPage(id: id)),
+      _ => openNews(context),
+    };
+  }
+
   @override
   void dispose() {
+    unawaited(_events?.cancel());
     _field.dispose();
     super.dispose();
   }
@@ -117,10 +151,10 @@ class _FieldShellState extends State<FieldShell> {
     if (result == null || !context.mounted) return;
     final who = roleLabel(issue?.holder);
     _go(1);
-    showDone(
+    showSent(
       context,
-      title: context.l('Sent', 'تم الإرسال'),
-      detail: context.l('The ${who.en} has it.', 'لدى ${who.ar}.'),
+      issue?.id ?? '',
+      context.l('The ${who.en} has it.', 'لدى ${who.ar}.'),
     );
   }
 
@@ -175,6 +209,7 @@ class _FieldShellState extends State<FieldShell> {
         if (!done) _go(0);
       },
       child: Ground(
+        key: _inside,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -537,19 +572,7 @@ class TabScroll extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(22, inset.top + 10, 22, 116 + inset.bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (field.isStale)
-            Text(
-              context.l(
-                'No connection. This may be old.',
-                'لا يوجد اتصال. قد تكون البيانات قديمة.',
-              ),
-              key: const Key('stale'),
-              textAlign: TextAlign.center,
-              style: type(13, color: AppColors.amber),
-            ),
-          ...children,
-        ],
+        children: [const _Strip(), ...children],
       ),
     );
     if (!field.isLive) return body;
@@ -559,6 +582,119 @@ class TabScroll extends StatelessWidget {
       backgroundColor: AppColors.sheet,
       edgeOffset: inset.top,
       child: body,
+    );
+  }
+}
+
+/// One line above everything, for what the person should know: something did
+/// not go out, there is no connection, or notifications are off.
+class _Strip extends StatefulWidget {
+  const _Strip();
+
+  @override
+  State<_Strip> createState() => _StripState();
+}
+
+class _StripState extends State<_Strip> {
+  static const _key = 'notify_later';
+
+  /// Whether the person was asked about notifications and said later.
+  static bool? _later;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_later != null) return;
+    _later = true;
+    context.field.phone?.read(_key).then((kept) {
+      _later = kept != null;
+      if (mounted) setState(() {});
+    }).ignore();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final field = context.field, l = context.l;
+    final refused = field.waiting.where((w) => w.refused != null).length;
+    final waiting = field.waiting.length;
+    Widget line(
+      String key,
+      String text,
+      Color color, {
+      VoidCallback? onTap,
+      Widget? end,
+    }) => Row(
+      children: [
+        Expanded(
+          child: Tap(
+            key: Key(key),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                text,
+                textAlign: end == null ? TextAlign.center : null,
+                style: type(14, line: 19, color: color),
+              ),
+            ),
+          ),
+        ),
+        ?end,
+      ],
+    );
+    void open() =>
+        context.openFieldSheet<void>(AppColors.amber, const WaitingSheet());
+
+    if (refused > 0) {
+      return line(
+        'refused',
+        l('$refused could not be sent. Look.', 'تعذّر إرسال $refused. راجع.'),
+        AppColors.redSoft,
+        onTap: open,
+      );
+    }
+    if (waiting > 0) {
+      return line(
+        'waiting',
+        l(
+          '$waiting saved here, waiting for a connection',
+          '$waiting محفوظ هنا بانتظار الاتصال',
+        ),
+        AppColors.amber,
+        onTap: open,
+      );
+    }
+    if (field.isStale) {
+      return line(
+        'stale',
+        l(
+          'No connection. This may be old.',
+          'لا يوجد اتصال. قد تكون البيانات قديمة.',
+        ),
+        AppColors.amber,
+      );
+    }
+    final state = field.phone?.notifyState;
+    final off = state == NotifyState.ask || state == NotifyState.installFirst;
+    if (!off || _later != false) return const SizedBox();
+    return line(
+      'notify_hint',
+      l(
+        'Get new work as a notification. Turn on',
+        'استلم العمل الجديد كإشعار. تفعيل',
+      ),
+      AppColors.skyLight,
+      onTap: () => turnOnNotices(context),
+      end: IconBtn(
+        'close',
+        key: const Key('notify_later'),
+        label: l('Later', 'لاحقاً'),
+        size: 20,
+        onTap: () {
+          setState(() => _later = true);
+          field.phone?.write(_key, '').ignore();
+        },
+      ),
     );
   }
 }
