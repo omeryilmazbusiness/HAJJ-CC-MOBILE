@@ -21,6 +21,9 @@ class AuthApiClient {
 
   Future<TokensResponse>? _refreshInFlight;
 
+  /// The last profile as the backend wrote it.
+  Map<String, dynamic>? profileJson;
+
   String _buildDeviceName() {
     if (kIsWeb) return 'EMAAR Mobile (Web)';
     switch (defaultTargetPlatform) {
@@ -311,6 +314,7 @@ class AuthApiClient {
       );
       final profile = UserProfile.fromJson(profileJson ?? const {});
       assertAuthorizedProfile(profile);
+      this.profileJson = profileJson;
       return LoginResult(tokens: tokens, profile: profile);
     } catch (_) {
       // Immediately revoke server session if profile/tenant verification fails.
@@ -333,8 +337,25 @@ class AuthApiClient {
     );
     final profile = UserProfile.fromJson(profileJson ?? const {});
     assertAuthorizedProfile(profile);
+    this.profileJson = profileJson;
     return profile;
   }
+
+  /// Whether the backend can send a mail for a forgotten password.
+  Future<bool> canResetPassword() async =>
+      (await _rawRequest(
+        '/api/v1/auth/options',
+        method: 'GET',
+      ))?['password_reset'] ==
+      true;
+
+  /// Asks for a mail with a link to a new password. The backend never says
+  /// whether there is such an account.
+  Future<void> forgotPassword(String identifier) => _rawRequest(
+    '/api/v1/auth/password/forgot',
+    method: 'POST',
+    body: {'identifier': identifier.trim()},
+  );
 
   Future<void> changePassword({
     required String currentPassword,

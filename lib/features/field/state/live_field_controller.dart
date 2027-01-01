@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/phone/phone.dart';
 import '../../auth/models/auth_models.dart';
 import '../data/field_api.dart';
 import '../data/field_mapper.dart';
+import '../data/outbox.dart';
 import '../models/field_models.dart';
 import '../models/permissions.dart';
 import 'field_controller.dart';
@@ -17,32 +20,57 @@ import 'field_controller.dart';
 /// Reads everything once, then every [_every] what has changed, everything
 /// but the places again every [_fresh], and the places, which are many and
 /// hardly change, every [_freshPlaces] or when somebody asks.
+///
+/// What was read stays on the phone, so the app opens without a connection,
+/// and what somebody does there waits in the [Outbox] until it can be sent.
 class LiveFieldController extends FieldController {
   LiveFieldController({
     required super.role,
     required this._api,
     required List<String> permissions,
+    required this.userId,
+    required Phone phone,
+    this._keeps = true,
     this.onSessionLost,
     DateTime Function()? clock,
   }) : _map = FieldMapper(clock: clock),
+       _phone = phone,
+       _box = Outbox(phone, userId),
        super.base(permissions: permissions.toSet()) {
     _life = AppLifecycleListener(
       onHide: () => _timer?.cancel(),
       onShow: () => unawaited(_poll()),
     );
-    unawaited(_poll());
+    _events = phone.events.listen((e) {
+      if (e == 'wake') unawaited(_poll());
+    });
+    unawaited(_start());
   }
 
   static const _every = Duration(seconds: 30);
   static const _fresh = Duration(minutes: 5);
   static const _freshPlaces = Duration(hours: 1);
+
+  /// How long a step is waited for before it goes on by itself.
+  static const _patience = Duration(seconds: 25);
+
   static const _overlap = Duration(seconds: 10);
 
   /// Signed links change with every answer; one is kept while it works, so no
   /// picture loads twice.
   static const _keepLinks = Duration(minutes: 10);
 
+  /// A file that nothing names is cleared out of the storage after a while.
+  static const _keepFiles = Duration(hours: 12);
+
   final FieldApi _api;
+  final String userId;
+  final Phone _phone;
+  final Outbox _box;
+
+  /// Whether what was read may stay on the phone.
+  final bool _keeps;
+  late final StreamSubscription<String> _events;
   final FieldMapper _map;
   final VoidCallback? onSessionLost;
   late final AppLifecycleListener _life;
@@ -58,6 +86,9 @@ class LiveFieldController extends FieldController {
   DateTime? _newestTask;
 
   Json _me = const {};
+  List<Json> _rawSuperiors = const [];
+  List<Json> _rawUsers = const [];
+  Json _progress = const {};
   List<Person> _superiors = const [];
   List<Person> _people = const [];
   PlaceScores _scores = PlaceScores();
@@ -65,6 +96,14 @@ class LiveFieldController extends FieldController {
   final _rawIssues = <String, Json>{};
   final _rawTasks = <String, Json>{};
   final _details = <String, TaskDetail>{};
+
+  /// The state of the task that its details belong to.
+  final _detailOf = <String, Object?>{};
+  final _waiting = <Waiting>[];
+
+  /// With what waits on top: what the screens are made of.
+  var _shownIssues = <String, Json>{};
+  var _shownDetails = <String, TaskDetail>{};
   final _links = <String, ({String url, DateTime till})>{};
 
   late Person _mine;
@@ -85,7 +124,85 @@ class LiveFieldController extends FieldController {
     _gone = true;
     _timer?.cancel();
     _life.dispose();
+    unawaited(_events.cancel());
     super.dispose();
+  }
+
+  // Keeping ----------------------------------------------------------------
+
+  Future<void> _start() async {
+    try {
+      _waiting.addAll(await _box.read());
+      if (_keeps) await _open();
+      _wants = await _phone.read('no_news') == null;
+    } catch (_) {
+      // Nothing is kept here; the backend has it.
+    }
+    if (!_gone) await _poll();
+  }
+
+  /// Shows what was there the last time.
+  Future<void> _open() async {
+    final world = await _phone.read('world:$userId');
+    final data = await _phone.read('data:$userId');
+    if (_gone || world == null || data == null) return;
+    final w = jsonDecode(world.json) as Json, d = jsonDecode(data.json) as Json;
+    List<Json> rows(Json of, String key) => (of[key] as List).cast<Json>();
+    _setWorld([
+      for (final k in ['sectors', 'regions', 'camps', 'tents']) rows(w, k),
+    ]);
+    _map.hours = d['hours'] as Json;
+    _me = d['me'] as Json;
+    _rawSuperiors = rows(d, 'superiors');
+    _rawUsers = rows(d, 'users');
+    _progress = d['progress'] as Json;
+    _feed = rows(d, 'feed');
+    _take(_rawIssues, rows(d, 'issues'), null);
+    _take(_rawTasks, rows(d, 'tasks'), null);
+    for (final MapEntry(:key, :value) in (d['details'] as Json).entries) {
+      final x = value as Json;
+      _details[key] = (units: rows(x, 'units'), evidence: rows(x, 'evidence'));
+      _detailOf[key] = x['of'];
+    }
+    _arrange();
+    _stale = true;
+    _load = LoadState.ready;
+    _show();
+  }
+
+  Future<void> _keepWorld() => _keep('world', {
+    'sectors': [..._map.sectors.values],
+    'regions': [..._map.regions.values],
+    'camps': [..._map.camps.values],
+    'tents': [..._map.tents.values],
+  });
+
+  Future<void> _keepData() => _keep('data', {
+    'hours': _map.hours,
+    'me': _me,
+    'superiors': _rawSuperiors,
+    'users': _rawUsers,
+    'progress': _progress,
+    'feed': _feed,
+    'issues': [..._rawIssues.values],
+    'tasks': [..._rawTasks.values],
+    'details': {
+      for (final MapEntry(:key, :value) in _details.entries)
+        key: {
+          'units': value.units,
+          'evidence': value.evidence,
+          'of': _detailOf[key],
+        },
+    },
+  });
+
+  Future<void> _keep(String what, Json data) async {
+    if (!_keeps || _gone) return;
+    try {
+      await _phone.write('$what:$userId', jsonEncode(data));
+    } catch (_) {
+      // The app works without; it only opens slower.
+    }
   }
 
   // Reading ----------------------------------------------------------------
@@ -109,6 +226,7 @@ class LiveFieldController extends FieldController {
   Future<void> _read() async {
     _timer?.cancel();
     try {
+      await _flush().timeout(_patience, onTimeout: () {});
       final last = _whole;
       if (last == null || _map.now.difference(last) > _fresh) {
         await _readAll();
@@ -117,18 +235,72 @@ class LiveFieldController extends FieldController {
       }
       _stale = false;
       _load = LoadState.ready;
+      unawaited(_afterwards());
     } catch (e) {
       if (_gone) return;
-      if (e is AuthApiError && e.code == AuthErrorCode.invalidRefreshToken) {
-        onSessionLost?.call();
-        return;
-      }
+      if (_lost(e)) return;
       _stale = _load == LoadState.ready;
       if (!_stale) _load = LoadState.failed;
     }
     if (_gone) return;
     _show();
     _timer = Timer(_every, () => unawaited(_poll()));
+  }
+
+  bool _lost(Object e) {
+    final lost =
+        e is AuthApiError && e.code == AuthErrorCode.invalidRefreshToken;
+    if (lost) onSessionLost?.call();
+    return lost;
+  }
+
+  /// What nobody has to wait for: the lists of my own tasks, for where there
+  /// is no connection, and this phone's notifications.
+  Future<void> _afterwards() async {
+    try {
+      await _registerPhone();
+      for (final MapEntry(key: id, value: x) in [..._rawTasks.entries]) {
+        final mine = x['assignee_id'] == _me['id'] || x['assignee_id'] == null;
+        final open = !const {'done', 'cancelled'}.contains(x['status']);
+        if (!mine || !open || _detailOf[id] == x['updated_at']) continue;
+        if (_gone) return;
+        await _readDetail(id);
+        _dirty = true;
+      }
+    } catch (_) {
+      // The next look tries again.
+    }
+    if (!_dirty || _gone) return;
+    _dirty = false;
+    _show();
+    await _keepData();
+  }
+
+  /// Something was read that the phone has not kept yet.
+  bool _dirty = false;
+
+  void _setWorld(List<List<Json>> world) {
+    final [s, r, c, t] = world;
+    _map
+      ..sectors = FieldMapper.byId(s)
+      ..regions = FieldMapper.byId(r)
+      ..camps = FieldMapper.byId(c)
+      ..tents = FieldMapper.byId(t);
+  }
+
+  void _arrange() {
+    permissions = (_me['permissions'] as List).cast<String>().toSet();
+    _scores = PlaceScores(_progress);
+    _superiors = [for (final s in _rawSuperiors) _map.superior(_photo(s))];
+    _people = [
+      for (final u in _rawUsers)
+        if (u['status'] != 'disabled')
+          ?_map.person(
+            _photo(u),
+            (u['assignments'] as List).cast<Json>(),
+            _scores,
+          ),
+    ];
   }
 
   Future<void> _readAll() async {
@@ -154,34 +326,25 @@ class LiveFieldController extends FieldController {
         ],
       ],
     );
-    if (world case [final s, final r, final c, final t]) {
-      _map
-        ..sectors = FieldMapper.byId(s)
-        ..regions = FieldMapper.byId(r)
-        ..camps = FieldMapper.byId(c)
-        ..tents = FieldMapper.byId(t);
+    if (world.isNotEmpty) {
+      _setWorld(world);
       _world = _map.now;
+      unawaited(_keepWorld());
     }
     _whole = _map.now;
     _map.hours = company['issue_hours'] as Json? ?? const {};
     _me = me;
-    permissions = (me['permissions'] as List).cast<String>().toSet();
-    _scores = PlaceScores(progress);
-    _superiors = [for (final s in superiors) _map.superior(_photo(s))];
-    _people = [
-      for (final u in users)
-        if (u['status'] != 'disabled')
-          ?_map.person(
-            _photo(u),
-            (u['assignments'] as List).cast<Json>(),
-            _scores,
-          ),
-    ];
+    _progress = progress;
+    _rawSuperiors = superiors;
+    _rawUsers = users;
+    _arrange();
     _feed = feed;
     _rawIssues.clear();
     _rawTasks.clear();
     _newestIssue = _take(_rawIssues, issues, null);
     _newestTask = _take(_rawTasks, tasks, null);
+    _details.removeWhere((id, _) => !_rawTasks.containsKey(id));
+    _dirty = true;
   }
 
   Future<void> _readNews() async {
@@ -195,11 +358,17 @@ class LiveFieldController extends FieldController {
         if (_rawTasks[t['id']]?['updated_at'] != t['updated_at'])
           t['id'] as String,
     ];
+    _dirty |=
+        changed.isNotEmpty ||
+        jsonEncode(feed) != jsonEncode(_feed) ||
+        issues.any(
+          (i) => _rawIssues[i['id']]?['updated_at'] != i['updated_at'],
+        );
     _newestIssue = _take(_rawIssues, issues, _newestIssue);
     _newestTask = _take(_rawTasks, tasks, _newestTask);
     _feed = feed;
     if (changed.isEmpty) return;
-    _scores = PlaceScores(await _api.progress());
+    _scores = PlaceScores(_progress = await _api.progress());
     for (final id in changed) {
       if (_details.containsKey(id)) await _readDetail(id);
     }
@@ -221,9 +390,10 @@ class LiveFieldController extends FieldController {
   Future<void> _readDetail(String id) async {
     final units = await _api.units(id), evidence = await _api.evidence(id);
     _details[id] = (units: units, evidence: evidence);
+    _detailOf[id] = _rawTasks[id]?['updated_at'];
   }
 
-  String _keep(String url) {
+  String _link(String url) {
     final key = Uri.parse(url).path, old = _links[key], now = _map.now;
     if (old != null && old.till.isAfter(now)) return old.url;
     _links[key] = (url: url, till: now.add(_keepLinks));
@@ -231,7 +401,7 @@ class LiveFieldController extends FieldController {
   }
 
   Json _photo(Json person) => switch (person['photo_url']) {
-    final String url => {...person, 'photo_url': _keep(url)},
+    final String url => {...person, 'photo_url': _link(url)},
     _ => person,
   };
 
@@ -240,30 +410,144 @@ class LiveFieldController extends FieldController {
     if (_gone || _me.isEmpty) return;
     _mine = _map.person(_photo(_me), _grants, _scores, as: role)!;
     _places = _readPlaces();
-    _issues = [for (final x in _rawIssues.values) ?_map.issue(x, _keep)]
+    final feed = _withWaiting();
+    _issues = [for (final x in _shownIssues.values) ?_issueOf(x)]
       ..sort((a, b) => _madeOf(b.id).compareTo(_madeOf(a.id)));
-    _tasks = [
-      for (final x in _rawTasks.values)
-        ?_map.task(
-          x,
-          checker: _checkerOf(x),
-          detail: _details[x['id']],
-          keep: _keep,
-        ),
-    ];
+    _tasks = [for (final x in _rawTasks.values) ?_taskOf(x)];
     String shown(Json item) {
       final a = item['announcement'] as Json;
       return (a['published_at'] ?? a['created_at']) as String;
     }
 
     _news = [
-      for (final n in [..._feed]..sort((a, b) => shown(b).compareTo(shown(a))))
+      for (final n in [...feed]..sort((a, b) => shown(b).compareTo(shown(a))))
         _map.news(n),
     ];
     notifyListeners();
   }
 
-  String _madeOf(String issue) => _rawIssues[issue]!['created_at'] as String;
+  String _madeOf(String issue) => _shownIssues[issue]!['created_at'] as String;
+
+  static const _levels = {
+    Role.cm: 'manager',
+    Role.sup: 'region_supervisor',
+    Role.gm: 'sector_gm',
+  };
+  static const _waits = T('Waits for a connection', 'بانتظار الاتصال');
+
+  /// Puts what waits on top of what the backend said, as it will be there.
+  /// Returns the announcements.
+  List<Json> _withWaiting() {
+    final issues = {..._rawIssues}, details = {..._details};
+    final read = <String>{};
+    for (final w in _waiting) {
+      if (w.refused != null) continue;
+      final at = w.at.toUtc().toIso8601String(), x = issues[w.about];
+      Json log(String action) => {
+        'action': action,
+        'by_role': _levels[role],
+        'note': w.data['note'] ?? '',
+        'round': 0,
+        'created_at': at,
+      };
+      switch (w.work) {
+        case Work.report:
+          issues[w.about] ??= {
+            ...w.data,
+            'id': w.about,
+            'status': 'open',
+            'effective_severity': w.data['severity'],
+            'reported_by': _me['id'],
+            'recipients': const [
+              {'kind': 'manager'},
+            ],
+            'camp_name': _map.campNumber(w.data['camp_id'] as String?),
+            'region_name': _map.regionName(w.data['region_id'] as String?).en,
+            'tent_number': _map.tents[w.data['tent_id']]?['number'],
+            'created_at': at,
+            'updated_at': at,
+          };
+        case Work.take when x != null && x['status'] == 'open':
+          issues[w.about] = {...x, 'status': 'in_progress'};
+        case Work.fix when x != null:
+          issues[w.about] = {
+            ...x,
+            'status': 'resolved',
+            'resolved_at': at,
+            'log': [...?x['log'] as List?, log('submitted')],
+          };
+        case Work.block when x != null:
+          issues[w.about] = {
+            ...x,
+            'status': 'blocked',
+            'held_by': _levels[next],
+            'log': [...?x['log'] as List?, log('blocked')],
+          };
+        case Work.finish:
+          final d = details[w.about];
+          if (d == null) continue;
+          details[w.about] = (
+            units: [
+              for (final u in d.units)
+                u['id'] == w.data['unit']
+                    ? {...u, 'status': 'ready_to_test', 'return_note': ''}
+                    : u,
+            ],
+            evidence: d.evidence,
+          );
+        case Work.read:
+          read.add(w.about);
+        case _:
+      }
+    }
+    _shownIssues = issues;
+    _shownDetails = details;
+    return [
+      for (final n in _feed)
+        read.contains((n['announcement'] as Json)['id'])
+            ? {...n, 'acknowledged_at': n['acknowledged_at'] ?? ''}
+            : n,
+    ];
+  }
+
+  Issue? _issueOf(Json x) {
+    var i = _map.issue(x, _link);
+    if (i == null) return null;
+    for (final w in _waiting) {
+      if (w.about != i!.id || w.refused != null) continue;
+      if (w.work == Work.report) {
+        i = i.copyWith(
+          shots: w.shots,
+          photo: w.shots.where((s) => !s.isVideo).firstOrNull,
+        );
+      } else if (w.work == Work.fix) {
+        i = i.copyWith(fix: w.shots);
+      }
+      i = i.copyWith(left: _waits);
+    }
+    return i;
+  }
+
+  FieldTask? _taskOf(Json x) {
+    final id = x['id'] as String, units = _shownDetails[id]?.units ?? const [];
+    final mine = _waiting.where(
+      (w) => w.work == Work.finish && w.about == id && w.refused == null,
+    );
+    final t = _map.task(
+      mine.isNotEmpty && !units.any(_toDo)
+          ? {...x, 'status': 'ready_to_test'}
+          : x,
+      checker: _checkerOf(x),
+      detail: _shownDetails[id],
+      keep: _link,
+    );
+    if (t == null || mine.isEmpty) return t;
+    return t.copyWith(
+      due: _waits,
+      late: false,
+      photos: [...t.photos, for (final w in mine) ...w.shots],
+    );
+  }
 
   /// Who looks after the work of the one doing it.
   String _checkerOf(Json task) {
@@ -320,7 +604,7 @@ class LiveFieldController extends FieldController {
   ]..sort((a, b) => a.score.compareTo(b.score));
 
   @override
-  Firm? firmOf(Issue i) => FieldMapper.firm(_rawIssues[i.id] ?? const {});
+  Firm? firmOf(Issue i) => FieldMapper.firm(_shownIssues[i.id] ?? const {});
 
   bool _within(Json row, String key) =>
       _grants.any((g) => g[key] != null && g[key] == row[key]);
@@ -403,7 +687,7 @@ class LiveFieldController extends FieldController {
     try {
       await act();
     } on AuthApiError catch (e) {
-      if (e.code == AuthErrorCode.invalidRefreshToken) onSessionLost?.call();
+      _lost(e);
       if (e.statusCode == 409) {
         // Somebody else was there first.
         await look().catchError((_) {});
@@ -412,6 +696,295 @@ class LiveFieldController extends FieldController {
     }
     // The step is taken; a lost answer comes with the next look.
     await look().catchError((_) {});
+    unawaited(_keepData());
+  }
+
+  // Sending ----------------------------------------------------------------
+
+  @override
+  List<Waiting> get waiting => List.unmodifiable(_waiting);
+
+  Future<void>? _sending;
+
+  /// Keeps a step on the phone and sends it. Answers true when the backend
+  /// has it, or will get it as soon as there is a connection.
+  Future<bool> _do(Waiting w) async {
+    var kept = true;
+    try {
+      await _box.add(w);
+    } catch (_) {
+      kept = false;
+    }
+    _waiting.add(w);
+    // What goes out already may be before this was added.
+    await _sending?.timeout(_patience, onTimeout: () {});
+    if (_waiting.contains(w)) {
+      await _flush().timeout(_patience, onTimeout: () {});
+    }
+    final T? why = w.refused;
+    if (why != null || _waiting.contains(w) && !kept) {
+      await _drop(w);
+      _show();
+      throw FieldFailure(why ?? _noConnection);
+    }
+    _show();
+    return true;
+  }
+
+  Future<void> _drop(Waiting w) async {
+    _waiting.remove(w);
+    await _box.remove(w).catchError((_) {});
+  }
+
+  /// Sends what waits, in the order it was done.
+  Future<void> _flush() =>
+      _sending ??= _sendAll().whenComplete(() => _sending = null);
+
+  Future<void> _sendAll() async {
+    for (final w in [..._waiting]) {
+      if (w.refused != null || !_waiting.contains(w)) continue;
+      try {
+        await _send(w);
+        await _drop(w);
+      } on AuthApiError catch (e) {
+        if (_lost(e) || e.statusCode == 0) return;
+        // The server is busy: later, and nothing overtakes it.
+        if (e.statusCode == 429 || e.statusCode >= 500) return;
+        w.refused = _words(e);
+        await _box.update(w).catchError((_) {});
+      } catch (_) {
+        // Would fail the same way every time, and hold up the rest.
+        w.refused = _failed;
+        await _box.update(w).catchError((_) {});
+      }
+      await _look(w).catchError((_) {});
+      if (_gone) return;
+      _show();
+      unawaited(_keepData());
+    }
+  }
+
+  /// Reads how things stand where something was done.
+  Future<void> _look(Waiting w) async {
+    final id = w.about;
+    switch (w.work) {
+      case Work.read:
+        _feed = await _api.feed();
+      case Work.finish:
+        _rawTasks[id] = await _api.task(id);
+        await _readDetail(id);
+      case Work.report when w.refused != null:
+        break;
+      case _:
+        _rawIssues[id] = await _api.issue(id);
+    }
+  }
+
+  /// How often somebody did this with an issue, as its log says.
+  static int _times(Json issue, String action) => (issue['log'] as List? ?? [])
+      .where((e) => (e as Json)['action'] == action)
+      .length;
+
+  Future<void> _send(Waiting w) async {
+    final id = w.about;
+    // An answer may have been lost: then the step is taken already.
+    Future<void> once(Future<void> step, String action) async {
+      try {
+        await step;
+      } on AuthApiError catch (e) {
+        if (e.statusCode != 409) rethrow;
+        final now = await _api.issue(id);
+        if (_times(now, action) <= (w.data['times'] as int)) rethrow;
+      }
+    }
+
+    switch (w.work) {
+      case Work.report:
+        final photos = await _upload(w);
+        Json made;
+        try {
+          made = await _api.createIssue({
+            for (final k in const [
+              'id',
+              'title',
+              'description',
+              'severity',
+              'item',
+              'scope_kind',
+              'scope_id',
+            ])
+              k: k == 'id' ? id : w.data[k],
+            'photos': photos,
+          });
+        } on AuthApiError catch (e) {
+          if (e.statusCode != 409) rethrow;
+          made = await _api.issue(id).catchError((_) => throw e);
+        }
+        _rawIssues[id] = made;
+      case Work.take:
+        await _api.startIssue(id);
+      case Work.fix:
+        final photos = await _upload(w);
+        await once(
+          _api.submitIssue(id, w.data['note'] as String, photos),
+          'submitted',
+        );
+      case Work.block:
+        await once(_api.blockIssue(id, w.data['note'] as String), 'blocked');
+      case Work.finish:
+        final unit = w.data['unit'] as String;
+        final photos = await _upload(w, unit: unit);
+        try {
+          for (; w.posted < photos.length; w.posted++) {
+            await _api.addEvidence(id, unit, photos[w.posted]);
+          }
+          await _api.sendUnit(id, unit);
+        } on AuthApiError catch (e) {
+          await _box.update(w).catchError((_) {});
+          if (e.statusCode != 409) rethrow;
+          final units = await _api.units(id);
+          if (!units.any((u) => u['id'] == unit && FieldMapper.isSent(u))) {
+            rethrow;
+          }
+        }
+      case Work.read:
+        await _api.acknowledge(id);
+    }
+  }
+
+  /// Puts the files into the storage, one by one. What is there stays, so a
+  /// bad connection gets on with every try.
+  Future<List<Json>> _upload(Waiting w, {String? unit}) async {
+    // The storage clears out what nothing has named for a while.
+    if (w.sent.any((f) => _map.now.difference(_sentAt(f)) > _keepFiles)) {
+      w
+        ..sent.clear()
+        ..posted = 0;
+    }
+    for (final s in w.shots.skip(w.sent.length)) {
+      final file = unit == null
+          ? await _api.upload(s)
+          : await _api.upload(s, task: w.about, unit: unit);
+      w.sent.add({...file, 'at': _map.now.toUtc().toIso8601String()});
+      await _box.update(w).catchError((_) {});
+    }
+    return [for (final f in w.sent) Map.of(f)..remove('at')];
+  }
+
+  static DateTime _sentAt(Json file) => DateTime.parse(file['at'] as String);
+
+  Waiting _new(
+    Work work,
+    String about,
+    T title, {
+    Json data = const {},
+    List<Shot> shots = const [],
+    String? id,
+  }) => Waiting(
+    id: id ?? _newId(),
+    work: work,
+    about: about,
+    title: title,
+    at: _map.now,
+    data: data,
+    shots: shots,
+  );
+
+  @override
+  Future<void> sendAgain(Waiting w) async {
+    w.refused = null;
+    await _box.update(w).catchError((_) {});
+    _show();
+    await _flush();
+    _show();
+  }
+
+  @override
+  Future<void> forget(Waiting w) async {
+    await _drop(w);
+    _show();
+  }
+
+  // This phone -------------------------------------------------------------
+
+  bool _wants = true;
+  bool _registered = false;
+
+  @override
+  Phone get phone => _phone;
+
+  @override
+  bool get notifies => _wants && _phone.notifyState == NotifyState.allowed;
+
+  @override
+  Future<void> setNotifies(bool on) async {
+    if (on && _phone.notifyState == NotifyState.ask) {
+      await _phone.allowNotify();
+    }
+    _wants = on;
+    notifyListeners();
+    try {
+      if (on) {
+        await _phone.remove('no_news');
+        await _registerPhone();
+      } else {
+        await _phone.write('no_news', '');
+        _registered = false;
+        await _phone.unsubscribe();
+        await _api.removeDevice(await _deviceId());
+      }
+    } catch (_) {
+      // Tried again with the next look; without the subscription nothing comes.
+    }
+  }
+
+  Future<String> _deviceId() async {
+    final had = await _phone.read('device');
+    if (had != null) return had.json;
+    final id = _newId();
+    await _phone.write('device', id);
+    return id;
+  }
+
+  /// Tells the backend where to send the news of this session, and in which
+  /// language: the one the phone is set to.
+  Future<void> _registerPhone() async {
+    if (_registered || !notifies) return;
+    try {
+      final sub = await _phone.subscribe(await _api.pushKey());
+      await _api.saveDevice(await _deviceId(), {
+        'endpoint': sub.endpoint,
+        'p256dh': sub.p256dh,
+        'auth': sub.auth,
+        'language': _phone.language,
+      });
+      _registered = true;
+    } catch (_) {
+      // The next look tries again.
+    }
+  }
+
+  @override
+  Future<bool> bring(String kind, String id) async {
+    try {
+      switch (kind) {
+        case 'issue':
+          _rawIssues[id] = await _api.issue(id);
+        case 'task':
+          _rawTasks[id] = await _api.task(id);
+          await _readDetail(id);
+        case 'announcement':
+          _feed = await _api.feed();
+      }
+      _show();
+    } catch (_) {
+      // Then what is there has to do.
+    }
+    return switch (kind) {
+      'issue' => issue(id) != null,
+      'task' => task(id) != null,
+      _ => kind == 'announcement',
+    };
   }
 
   /// What was sent last without an answer that it arrived. The very same sent
@@ -443,8 +1016,18 @@ class LiveFieldController extends FieldController {
     ].join('-');
   }
 
+  static const _noConnection = T(
+    'No connection. Try again.',
+    'لا يوجد اتصال. حاول مرة أخرى.',
+  );
+
+  static const _failed = T(
+    'That did not work. Try again.',
+    'لم ينجح ذلك. حاول مرة أخرى.',
+  );
+
   static T _words(AuthApiError e) => switch (e.statusCode) {
-    0 => const T('No connection. Try again.', 'لا يوجد اتصال. حاول مرة أخرى.'),
+    0 => _noConnection,
     409 => const T(
       'This has changed. Look again.',
       'تغيّر الوضع. راجع مرة أخرى.',
@@ -454,10 +1037,7 @@ class LiveFieldController extends FieldController {
       'Too many tries. Wait a minute.',
       'محاولات كثيرة. انتظر دقيقة.',
     ),
-    _ => const T(
-      'That did not work. Try again.',
-      'لم ينجح ذلك. حاول مرة أخرى.',
-    ),
+    _ => _failed,
   };
 
   static bool _hasPhoto(List<Shot> shots) => shots.any((s) => !s.isVideo);
@@ -471,27 +1051,42 @@ class LiveFieldController extends FieldController {
   Future<bool> takeIssue(String id) async {
     final i = issue(id);
     if (i == null || !canAct(i) || i.status != IssueStatus.open) return false;
-    await _step(() => _api.startIssue(id), issue: id);
-    return true;
+    return _do(_new(Work.take, id, i.title));
   }
 
   @override
   Future<bool> sendFix(String id, List<Shot> shots, String note) async {
     final i = issue(id);
     if (i == null || !canAct(i) || !_hasPhoto(shots)) return false;
-    await _step(
-      () async => _api.submitIssue(id, note.trim(), await _api.upload(shots)),
-      issue: id,
+    return _do(
+      _new(
+        Work.fix,
+        id,
+        i.title,
+        shots: shots,
+        data: {
+          'note': note.trim(),
+          'times': _times(_rawIssues[id] ?? const {}, 'submitted'),
+        },
+      ),
     );
-    return true;
   }
 
   @override
   Future<bool> block(String id, T reason) async {
     final i = issue(id), text = reason.en.trim();
     if (i == null || !canAct(i) || text.isEmpty) return false;
-    await _step(() => _api.blockIssue(id, text), issue: id);
-    return true;
+    return _do(
+      _new(
+        Work.block,
+        id,
+        i.title,
+        data: {
+          'note': text,
+          'times': _times(_rawIssues[id] ?? const {}, 'blocked'),
+        },
+      ),
+    );
   }
 
   @override
@@ -512,41 +1107,28 @@ class LiveFieldController extends FieldController {
       (g) => g['scope_id'] == place,
       orElse: () => _grants.first,
     );
-    final title = problem.label.en;
-    final description = [
-      spot.trim(),
-      note.trim(),
-    ].where((s) => s.isNotEmpty).join('\n');
-    final id = _idFor([
-      title,
-      description,
-      severity,
-      at['scope_id'],
-      for (final s in shots) s.bytes,
-    ]);
-    await _step(() async {
-      final photos = await _api.upload(shots);
-      Json made;
-      try {
-        made = await _api.createIssue({
-          'id': id,
-          'title': title,
-          'description': description,
+    final id = _newId();
+    await _do(
+      _new(
+        Work.report,
+        id,
+        problem.label,
+        shots: shots,
+        data: {
+          'title': problem.label.en,
+          'description': [
+            spot.trim(),
+            note.trim(),
+          ].where((s) => s.isNotEmpty).join('\n'),
           'severity': severity.name,
           'item': problem.item,
           'scope_kind': at['scope_type'],
           'scope_id': at['scope_id'],
-          'photos': photos,
-        });
-      } on AuthApiError catch (e) {
-        if (e.statusCode != 409) rethrow;
-        // The first try had arrived; only its answer was lost.
-        made = await _api.issue(id).catchError((_) => throw e);
-      }
-      _unsure = null;
-      _rawIssues[id] = made;
-      _rawIssues[id] = await _api.issue(id).catchError((_) => made);
-    });
+          for (final k in ['sector_id', 'region_id', 'camp_id', 'tent_id'])
+            k: at[k],
+        },
+      ),
+    );
     return issue(id);
   }
 
@@ -566,7 +1148,7 @@ class LiveFieldController extends FieldController {
   }
 
   List<Json> _units(String task, bool Function(Json) where) => [
-    ...?_details[task]?.units.where(where),
+    ...?_shownDetails[task]?.units.where(where),
   ];
 
   static bool _ready(Json unit) => unit['status'] == 'ready_to_test';
@@ -609,14 +1191,18 @@ class LiveFieldController extends FieldController {
     if (t == null || unit == null || !canFinish(t) || !_hasPhoto(shots)) {
       return false;
     }
-    await _step(
-      () => _api.sendUnit(id, unit, [
-        for (final s in shots)
-          if (!s.isVideo) s,
-      ]),
-      task: id,
+    return _do(
+      _new(
+        Work.finish,
+        id,
+        t.title,
+        data: {'unit': unit},
+        shots: [
+          for (final s in shots)
+            if (!s.isVideo) s,
+        ],
+      ),
     );
-    return true;
   }
 
   @override
@@ -627,7 +1213,28 @@ class LiveFieldController extends FieldController {
       for (final u in _units(id, _ready)) {
         await _api.verifyUnit(id, u['id'] as String);
       }
-      _scores = PlaceScores(await _api.progress());
+      _scores = PlaceScores(_progress = await _api.progress());
+    }, task: id);
+    return true;
+  }
+
+  @override
+  List<Check> toCheck(FieldTask t) => [
+    for (final u in _units(t.id, _ready))
+      Check(_map.placeName(u), true, id: u['id'] as String),
+  ];
+
+  @override
+  Future<bool> returnTask(String id, String note, {Set<String>? places}) async {
+    final t = task(id), why = note.trim();
+    if (t == null || why.isEmpty || !canVerify(t)) return false;
+    await _step(() async {
+      for (final u in _units(id, _ready)) {
+        final unit = u['id'] as String;
+        if (places?.contains(unit) ?? true) {
+          await _api.returnUnit(id, unit, why);
+        }
+      }
     }, task: id);
     return true;
   }
@@ -639,11 +1246,13 @@ class LiveFieldController extends FieldController {
 
   @override
   Future<bool> markRead(String id) async {
-    await _step(() async {
-      await _api.acknowledge(id);
-      _feed = await _api.feed();
-    });
-    return true;
+    return _do(
+      _new(
+        Work.read,
+        id,
+        _news.where((n) => n.id == id).firstOrNull?.title ?? const T('', ''),
+      ),
+    );
   }
 
   /// Goes to everybody in my own part of the organization.

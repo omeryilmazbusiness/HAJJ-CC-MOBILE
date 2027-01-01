@@ -253,6 +253,14 @@ class SampleFieldController extends FieldController {
     return true;
   }
 
+  @override
+  Future<bool> returnTask(String id, String note, {Set<String>? places}) async {
+    final t = task(id);
+    if (t == null || note.trim().isEmpty || !canVerify(t)) return false;
+    _changeTask(id, (t) => t.copyWith(status: TaskStatus.open));
+    return true;
+  }
+
   // Announcements ----------------------------------------------------------
 
   @override

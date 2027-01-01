@@ -438,7 +438,10 @@ class FieldMapper {
                         'بانتظار التحقق',
                       ),
                       'blocked' => reason(u['block_reason'] as String? ?? ''),
-                      _ => null,
+                      _ => switch (u['return_note']) {
+                        final String note when note.isNotEmpty => T.same(note),
+                        _ => null,
+                      },
                     },
                   ),
             ],
@@ -448,6 +451,11 @@ class FieldMapper {
               when url.isNotEmpty)
             Shot.url(keep(url)),
       ],
+      // Of a task with many places, each place says it by itself.
+      back: switch (units) {
+        [{'return_note': final String note}] when note.isNotEmpty => note,
+        _ => null,
+      },
     );
   }
 

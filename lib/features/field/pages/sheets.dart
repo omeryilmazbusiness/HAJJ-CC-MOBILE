@@ -5,7 +5,9 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/app_icon.dart';
 import '../../../core/ui/motion.dart';
 import '../../../core/ui/parts.dart';
+import '../../../core/phone/phone.dart';
 import '../data/choices.dart';
+import '../data/outbox.dart';
 import '../models/field_models.dart';
 import '../state/field_controller.dart';
 import '../widgets/done.dart';
@@ -688,5 +690,240 @@ class SettingRow extends StatelessWidget {
     return onTap == null
         ? row
         : Tap(onTap: onTap, toggled: toggled, scale: .985, child: row);
+  }
+}
+
+/// What is missing in work that was sent in to be checked, and where.
+class ReturnSheet extends StatefulWidget {
+  const ReturnSheet({super.key, required this.task, required this.places});
+
+  final String task;
+  final List<Check> places;
+
+  @override
+  State<ReturnSheet> createState() => _ReturnSheetState();
+}
+
+class _ReturnSheetState extends State<ReturnSheet> {
+  final _text = TextEditingController();
+  late final _chosen = {for (final p in widget.places) p.id!};
+  bool _busy = false;
+  T? _error;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final field = context.field;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    var done = false;
+    try {
+      done = await field.returnTask(
+        widget.task,
+        _text.text,
+        places: widget.places.isEmpty ? null : _chosen,
+      );
+    } on FieldFailure catch (e) {
+      _error = e.message;
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (done) Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final many = widget.places.length > 1;
+    final ready = _text.text.trim().isNotEmpty && (!many || _chosen.isNotEmpty);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Head(context.l('What is missing?', 'ما الناقص؟')),
+        if (many)
+          for (final (i, p) in widget.places.indexed)
+            SettingRow(
+              key: Key('return_place_$i'),
+              icon: 'camp',
+              label: context.t(p.label),
+              toggled: _chosen.contains(p.id),
+              onTap: () => setState(
+                () => _chosen.contains(p.id)
+                    ? _chosen.remove(p.id)
+                    : _chosen.add(p.id!),
+              ),
+            ),
+        LineField(
+          fieldKey: const Key('return_text'),
+          icon: 'pen',
+          hint: context.l('In a few words', 'بكلمات قليلة'),
+          controller: _text,
+          lines: 2,
+          onChanged: (_) => setState(() {}),
+        ),
+        if (_error case final e?)
+          Text(context.t(e), style: type(15, color: AppColors.redSoft)),
+        const SizedBox(height: 20),
+        Btn(
+          key: const Key('return_send'),
+          kind: BtnKind.purple,
+          icon: 'undo',
+          label: context.l('Send back', 'إعادة'),
+          busy: _busy,
+          onTap: ready ? _send : null,
+        ),
+      ],
+    );
+  }
+}
+
+/// What was done here and is not in the backend yet.
+class WaitingSheet extends StatelessWidget {
+  const WaitingSheet({super.key});
+
+  static T _work(Work w) => switch (w) {
+    Work.report => const T('Report', 'بلاغ'),
+    Work.take => const T('Taken', 'استلام'),
+    Work.fix => const T('Fixed', 'إصلاح'),
+    Work.block => const T('Blocked', 'متعذّر'),
+    Work.finish => const T('Finished', 'إنجاز'),
+    Work.read => const T('Read', 'قراءة'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final field = context.field, l = context.l;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Head(l('Not sent yet', 'لم يُرسل بعد')),
+        const SizedBox(height: 6),
+        if (field.waiting.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            child: Text(
+              l('Everything is sent.', 'تم إرسال كل شيء.'),
+              style: type(16, color: AppColors.mutedLight),
+            ),
+          ),
+        for (final w in field.waiting)
+          RowItem(
+            key: Key('waiting_${w.id}'),
+            leading: Disc(
+              w.refused == null ? 'sla' : 'issue',
+              color: w.refused == null ? AppColors.amber : AppColors.red,
+            ),
+            title: context.t(w.title),
+            subtitle: Text(
+              '${context.t(_work(w.work))} · ${w.refused == null ? l('Waits for a connection', 'بانتظار الاتصال') : context.t(w.refused!)}',
+            ),
+            end: w.refused == null
+                ? null
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconBtn(
+                        'send',
+                        label: l('Try again', 'إعادة المحاولة'),
+                        color: AppColors.sky,
+                        onTap: () => field.sendAgain(w),
+                      ),
+                      IconBtn(
+                        'close',
+                        label: l('Delete', 'حذف'),
+                        color: AppColors.redSoft,
+                        onTap: () => field.forget(w),
+                      ),
+                    ],
+                  ),
+          ),
+      ],
+    );
+  }
+}
+
+/// How the app gets onto the Home Screen of an iPhone, where only the person
+/// can do it.
+class InstallSheet extends StatelessWidget {
+  const InstallSheet({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Head(l('Add to Home Screen', 'إضافة إلى الشاشة الرئيسية')),
+        const SizedBox(height: 6),
+        for (final (i, step) in [
+          l(
+            'Tap the share button of the browser.',
+            'اضغط زر المشاركة في المتصفح.',
+          ),
+          l(
+            'Choose “Add to Home Screen”.',
+            'اختر «إضافة إلى الشاشة الرئيسية».',
+          ),
+          l(
+            'Open HAJJ 360 from there, sign in, and turn notifications on.',
+            'افتح HAJJ 360 من هناك وسجّل الدخول وفعّل الإشعارات.',
+          ),
+        ].indexed)
+          Reveal(
+            order: i + 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 40,
+                    child: Text(
+                      '${i + 1}',
+                      style: figure(30, color: AppColors.sky),
+                    ),
+                  ),
+                  Expanded(child: Text(step, style: type(17, line: 24))),
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 8),
+        Text(
+          l('Needs iOS 16.4 or newer.', 'يتطلب iOS 16.4 أو أحدث.'),
+          style: type(13, color: AppColors.muted),
+        ),
+      ],
+    );
+  }
+}
+
+/// Turns notifications on, or shows what has to happen first. Has to run
+/// straight from a tap.
+Future<void> turnOnNotices(BuildContext context) async {
+  final field = context.field;
+  switch (field.phone?.notifyState) {
+    case NotifyState.installFirst:
+      await context.openFieldSheet<void>(AppColors.sky, const InstallSheet());
+    case NotifyState.refused:
+      context.say(
+        const T(
+          'Blocked. Allow notifications for this app in the settings of the phone.',
+          'محظورة. اسمح بإشعارات هذا التطبيق من إعدادات الهاتف.',
+        ),
+      );
+    case NotifyState.ask || NotifyState.allowed:
+      await field.setNotifies(true);
+    case NotifyState.no || null:
+      context.say(
+        const T(
+          'This browser has no notifications.',
+          'هذا المتصفح لا يدعم الإشعارات.',
+        ),
+      );
   }
 }

@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/phone/phone.dart';
 import '../../field/models/permissions.dart';
 import '../data/auth_api_client.dart';
 import '../models/auth_models.dart';
@@ -14,9 +16,12 @@ enum AuthPhase {
 }
 
 class AuthController extends ChangeNotifier {
-  AuthController({required this.apiClient});
+  AuthController({required this.apiClient, this.phone});
 
   final AuthApiClient apiClient;
+
+  /// Where the profile stays, so that the app opens without a connection.
+  final Phone? phone;
 
   AuthPhase _phase = AuthPhase.initializing;
   UserProfile? _user;
@@ -48,6 +53,10 @@ class AuthController extends ChangeNotifier {
       // Without a connection the next start tries again.
       if (err is! AuthApiError || err.endsSession) {
         await apiClient.tokenStore.clear();
+        await _forget();
+      } else if (await _kept() case final user?) {
+        if (!_disposed) _setState(AuthPhase.authenticated, user);
+        return;
       }
       if (_disposed) return;
       _setState(AuthPhase.unauthenticated, null);
@@ -101,8 +110,41 @@ class AuthController extends ChangeNotifier {
     _scheduleSilentRefresh();
   }
 
+  static const _profileKey = 'me';
+
+  Future<UserProfile?> _kept() async {
+    try {
+      final kept = await phone?.read(_profileKey);
+      if (kept == null) return null;
+      return UserProfile.fromJson(
+        jsonDecode(kept.json) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Takes what was read off the phone, and its notifications. What still
+  /// waits to be sent stays for the next time this person signs in.
+  Future<void> _forget() async {
+    final p = phone;
+    if (p == null) return;
+    try {
+      await p.remove(_profileKey);
+      for (final k in ['data:', 'world:']) {
+        for (final key in await p.keys(k)) {
+          await p.remove(key);
+        }
+      }
+      await p.unsubscribe();
+    } catch (_) {
+      // Nothing was kept.
+    }
+  }
+
   Future<void> logout() async {
     _cancelRefreshTimer();
+    await _forget();
     try {
       await apiClient.logout();
     } finally {
@@ -114,6 +156,7 @@ class AuthController extends ChangeNotifier {
 
   Future<void> logoutAll() async {
     _cancelRefreshTimer();
+    await _forget();
     try {
       await apiClient.logoutAll();
     } finally {
@@ -147,6 +190,7 @@ class AuthController extends ChangeNotifier {
         if (err is AuthApiError && !err.endsSession) {
           _scheduleSilentRefresh();
         } else {
+          unawaited(_forget());
           _setState(AuthPhase.unauthenticated, null);
         }
       }
@@ -157,6 +201,7 @@ class AuthController extends ChangeNotifier {
   void sessionLost() {
     _cancelRefreshTimer();
     if (_disposed || _phase == AuthPhase.unauthenticated) return;
+    unawaited(_forget());
     _setState(AuthPhase.unauthenticated, null);
   }
 
@@ -168,6 +213,13 @@ class AuthController extends ChangeNotifier {
   void _setState(AuthPhase phase, UserProfile? user) {
     _phase = phase;
     _user = user;
+    final json = apiClient.profileJson;
+    if (phase == AuthPhase.authenticated &&
+        json != null &&
+        json['id'] == user?.id &&
+        apiClient.tokenStore.isRemembered) {
+      phone?.write(_profileKey, jsonEncode(json)).ignore();
+    }
     notifyListeners();
   }
 

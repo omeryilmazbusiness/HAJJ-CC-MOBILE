@@ -287,6 +287,9 @@ class Issue {
     String? note,
     List<Block>? blocks,
     Reply? Function()? reply,
+    T? left,
+    Shot? photo,
+    List<Shot>? shots,
   }) => Issue(
     id: id,
     title: title,
@@ -304,14 +307,14 @@ class Issue {
     reporter: reporter,
     ago: ago,
     used: used,
-    left: left,
-    photo: photo,
+    left: left ?? this.left,
+    photo: photo ?? this.photo,
     fix: fix ?? this.fix,
     note: note ?? this.note,
     blocks: blocks ?? this.blocks,
     reply: reply != null ? reply() : this.reply,
     campName: campName,
-    shots: shots,
+    shots: shots ?? this.shots,
   );
 }
 
@@ -346,6 +349,7 @@ class FieldTask {
     required this.progress,
     required this.checklist,
     this.photos = const [],
+    this.back,
   });
 
   final String id;
@@ -365,6 +369,9 @@ class FieldTask {
   final int progress;
   final List<Check> checklist;
   final List<Shot> photos;
+
+  /// Why the work came back, in the words of who checked it.
+  final String? back;
 
   int get ticked => checklist.where((c) => c.done).length;
   int get unticked => checklist.length - ticked;
@@ -392,6 +399,7 @@ class FieldTask {
     progress: progress ?? this.progress,
     checklist: checklist ?? this.checklist,
     photos: photos ?? this.photos,
+    back: back,
   );
 }
 

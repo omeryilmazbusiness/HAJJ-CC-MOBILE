@@ -58,11 +58,7 @@ class _IssuePageState extends State<IssuePage> {
       ),
     );
     if (sent == null || !mounted) return;
-    showDone(
-      context,
-      title: context.l('Sent', 'تم الإرسال'),
-      detail: context.l('Waiting for the GPM.', 'بانتظار GPM.'),
-    );
+    showSent(context, i.id, context.l('Waiting for the GPM.', 'بانتظار GPM.'));
   }
 
   Future<void> _blocked(FieldController field, Issue i) async {
@@ -73,12 +69,7 @@ class _IssuePageState extends State<IssuePage> {
     if (reason == null || !mounted) return;
     if (await _step(() => field.block(i.id, reason)) && mounted) {
       final who = roleLabel(field.issue(i.id)?.holder);
-      showDone(
-        context,
-        color: AppColors.purple,
-        title: context.l('Sent', 'تم الإرسال'),
-        detail: context.l('${who.en} has it.', 'لدى ${who.ar}.'),
-      );
+      showSent(context, i.id, context.l('${who.en} has it.', 'لدى ${who.ar}.'));
     }
   }
 
