@@ -54,6 +54,10 @@ class LiveFieldController extends FieldController {
   /// How long a step is waited for before it goes on by itself.
   static const _patience = Duration(seconds: 25);
 
+  /// How long somebody looks at a waiting button, once the step is kept on the
+  /// phone: after that it goes out behind their back.
+  static const _glance = Duration(seconds: 2);
+
   static const _overlap = Duration(seconds: 10);
 
   /// Signed links change with every answer; one is kept while it works, so no
@@ -225,6 +229,7 @@ class LiveFieldController extends FieldController {
 
   Future<void> _read() async {
     _timer?.cancel();
+    final before = (_load, _stale);
     try {
       await _flush().timeout(_patience, onTimeout: () {});
       final last = _whole;
@@ -235,7 +240,6 @@ class LiveFieldController extends FieldController {
       }
       _stale = false;
       _load = LoadState.ready;
-      unawaited(_afterwards());
     } catch (e) {
       if (_gone) return;
       if (_lost(e)) return;
@@ -243,7 +247,15 @@ class LiveFieldController extends FieldController {
       if (!_stale) _load = LoadState.failed;
     }
     if (_gone) return;
-    _show();
+    // Without news only the times on the screen have to go on.
+    final shown = _shownAt;
+    if (_dirty ||
+        before != (_load, _stale) ||
+        shown == null ||
+        _map.now.difference(shown) >= const Duration(seconds: 55)) {
+      _show();
+    }
+    if (!_stale && _load == LoadState.ready) unawaited(_afterwards());
     _timer = Timer(_every, () => unawaited(_poll()));
   }
 
@@ -257,6 +269,7 @@ class LiveFieldController extends FieldController {
   /// What nobody has to wait for: the lists of my own tasks, for where there
   /// is no connection, and this phone's notifications.
   Future<void> _afterwards() async {
+    var more = false;
     try {
       await _registerPhone();
       for (final MapEntry(key: id, value: x) in [..._rawTasks.entries]) {
@@ -265,16 +278,19 @@ class LiveFieldController extends FieldController {
         if (!mine || !open || _detailOf[id] == x['updated_at']) continue;
         if (_gone) return;
         await _readDetail(id);
-        _dirty = true;
+        _dirty = more = true;
       }
     } catch (_) {
       // The next look tries again.
     }
     if (!_dirty || _gone) return;
     _dirty = false;
-    _show();
+    if (more) _show();
     await _keepData();
   }
+
+  /// When the screens were last made.
+  DateTime? _shownAt;
 
   /// Something was read that the phone has not kept yet.
   bool _dirty = false;
@@ -408,6 +424,7 @@ class LiveFieldController extends FieldController {
   /// Makes what the screens show out of what was read.
   void _show() {
     if (_gone || _me.isEmpty) return;
+    _shownAt = _map.now;
     _mine = _map.person(_photo(_me), _grants, _scores, as: role)!;
     _places = _readPlaces();
     final feed = _withWaiting();
@@ -717,10 +734,16 @@ class LiveFieldController extends FieldController {
     }
     _waiting.add(w);
     // What goes out already may be before this was added.
-    await _sending?.timeout(_patience, onTimeout: () {});
-    if (_waiting.contains(w)) {
-      await _flush().timeout(_patience, onTimeout: () {});
+    Future<void> out() async {
+      await _sending;
+      if (_waiting.contains(w)) await _flush();
     }
+
+    final going = out();
+    await going.timeout(
+      kept ? _glance : _patience,
+      onTimeout: () => going.then((_) => _show()).ignore(),
+    );
     final T? why = w.refused;
     if (why != null || _waiting.contains(w) && !kept) {
       await _drop(w);

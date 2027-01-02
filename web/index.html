@@ -58,6 +58,18 @@
   <script>
     addEventListener("flutter-first-frame", function () { document.getElementById("wait").remove(); });
   </script>
+  <script>
+    // Phones have up to three dots for each point, and every one of them is
+    // drawn again in every picture. Two look the same and take half the work.
+    (function () {
+      var d = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+      if (!d || !d.get || !d.configurable) return;
+      Object.defineProperty(window, "devicePixelRatio", {
+        configurable: true,
+        get: function () { return Math.min(d.get.call(window), 2); },
+      });
+    })();
+  </script>
   <script src="phone.js"></script>
   <!--
     You can customize the "flutter_bootstrap.js" script.

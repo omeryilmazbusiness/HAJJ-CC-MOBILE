@@ -5,7 +5,6 @@ import 'core/i18n/app_locale.dart';
 import 'core/i18n/lang.dart';
 import 'core/phone/phone.dart';
 import 'core/theme/app_theme.dart';
-import 'core/ui/motion.dart';
 import 'core/ui/parts.dart';
 import 'features/auth/data/auth_api_client.dart';
 import 'features/auth/data/token_store.dart';
@@ -136,10 +135,8 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
         theme: AppTheme.dark(arabic: _localeController.isRtl),
         builder: _frame,
         home: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 900),
-          switchInCurve: const Interval(.25, 1, curve: kEase),
-          switchOutCurve: const Interval(.45, 1, curve: Curves.easeOut),
-          transitionBuilder: _gate,
+          duration: const Duration(milliseconds: 320),
+          reverseDuration: Duration.zero,
           child: _buildScreen(),
         ),
       ),
@@ -170,19 +167,6 @@ class _HajjMobileAppState extends State<HajjMobileApp> {
       ),
     );
   }
-
-  /// Signing in flies through the radar into the app; signing out goes back.
-  static Widget _gate(Widget child, Animation<double> a) => FadeTransition(
-    key: child.key,
-    opacity: a,
-    child: ScaleTransition(
-      scale: Tween(
-        begin: child.key == const ValueKey('login') ? 1.35 : .86,
-        end: 1.0,
-      ).animate(a),
-      child: child,
-    ),
-  );
 
   Widget _buildScreen() {
     final auth = _authController!;

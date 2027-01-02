@@ -101,7 +101,7 @@ class _DoneRoute extends PopupRoute<void> {
   @override
   Duration get transitionDuration => const Duration(milliseconds: 260);
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 420);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 240);
 
   void _close() {
     if (isActive) {
@@ -135,13 +135,7 @@ class _DoneRoute extends PopupRoute<void> {
     Animation<double> a,
     Animation<double> _,
     Widget child,
-  ) => FadeTransition(
-    opacity: a,
-    child: ScaleTransition(
-      scale: Tween(begin: 1.06, end: 1.0).animate(a),
-      child: child,
-    ),
-  );
+  ) => FadeTransition(opacity: a, child: child);
 }
 
 class _Done extends StatelessWidget {
@@ -276,9 +270,8 @@ class _Circle extends CustomPainter {
         false,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 7
-          ..color = color.withValues(alpha: .35)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+          ..strokeWidth = 9
+          ..color = color.withValues(alpha: .18),
       )
       ..drawArc(
         box,
