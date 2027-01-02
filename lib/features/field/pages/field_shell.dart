@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -213,43 +212,20 @@ class _FieldShellState extends State<FieldShell> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 460),
-              reverseDuration: const Duration(milliseconds: 200),
-              layoutBuilder: (now, old) => Stack(
-                fit: StackFit.expand,
-                children: [
-                  for (final w in old)
-                    IgnorePointer(
-                      key: w.key,
-                      child: HeroMode(enabled: false, child: w),
-                    ),
-                  ?now,
-                ],
-              ),
-              transitionBuilder: (child, a) => AnimatedBuilder(
-                key: child.key,
-                animation: a,
-                child: child,
-                builder: (_, child) {
-                  if (isCalm(context)) return child!;
-                  final leaving = a.status == AnimationStatus.reverse;
-                  final v = leaving ? a.value : kEase.transform(a.value);
-                  return Opacity(
-                    opacity: a.value.clamp(0, 1),
-                    child: Transform.translate(
-                      offset: Offset((leaving ? -26 : 46) * way * (1 - v), 0),
-                      child: Transform.scale(
-                        scale: lerpDouble(.97, 1, v),
-                        child: child,
-                      ),
-                    ),
-                  );
-                },
-              ),
-              child: KeyedSubtree(
-                key: ValueKey(tabs[_tab].id),
-                child: tabs[_tab].page,
+            // The new tab slides in; the old one is gone at once.
+            Enter(
+              key: ValueKey(tabs[_tab].id),
+              duration: const Duration(milliseconds: 280),
+              child: tabs[_tab].page,
+              builder: (_, a, child) => FadeTransition(
+                opacity: a,
+                child: SlideTransition(
+                  position: Tween(
+                    begin: Offset(_from == _tab ? 0 : .07 * way, 0),
+                    end: Offset.zero,
+                  ).animate(a),
+                  child: child,
+                ),
               ),
             ),
             Positioned(
@@ -371,7 +347,7 @@ class _NavBar extends StatelessWidget {
               child: AnimatedAlign(
                 duration: isCalm(context)
                     ? Duration.zero
-                    : const Duration(milliseconds: 520),
+                    : const Duration(milliseconds: 320),
                 curve: kEase,
                 alignment: AlignmentDirectional(
                   at(index) / (places - 1) * 2 - 1,
@@ -497,7 +473,7 @@ class _NavItem extends StatelessWidget {
   );
 }
 
-/// The Amir's camera button. It breathes.
+/// The Amir's camera button.
 class _Shoot extends StatelessWidget {
   const _Shoot({required this.onTap});
 
@@ -514,66 +490,72 @@ class _Shoot extends StatelessWidget {
         scale: .9,
         light: Colors.white,
         lightRadius: 60,
-        child: Loop(
-          period: const Duration(milliseconds: 3200),
-          still: .5,
-          builder: (_, a, child) => AnimatedBuilder(
-            animation: a,
-            child: child,
-            builder: (_, child) {
-              final v = Curves.easeInOut.transform(1 - (a.value * 2 - 1).abs());
-              return DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.sky.withValues(alpha: .26 + .24 * v),
-                      blurRadius: 24 + 16 * v,
-                      spreadRadius: 3 * v,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: child,
-              );
-            },
-          ),
-          child: Container(
-            width: 68,
-            height: 68,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppColors.skyLight, AppColors.sky, Color(0xFF1D9BE0)],
-              ),
+        child: Container(
+          width: 68,
+          height: 68,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [AppColors.skyLight, AppColors.sky, Color(0xFF1D9BE0)],
             ),
-            child: const AppIcon('camera', size: 32, color: AppColors.onAccent),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.sky.withValues(alpha: .38),
+                blurRadius: 30,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
+          child: const AppIcon('camera', size: 32, color: AppColors.onAccent),
         ),
       ),
     ),
   );
 }
 
-/// The scrolling body of a tab.
+/// The scrolling body of a tab: what stands on top, and a list under it. Of
+/// the list only what is on the screen is built.
 class TabScroll extends StatelessWidget {
-  const TabScroll({super.key, required this.children});
+  const TabScroll({
+    super.key,
+    required this.top,
+    this.rows = const [],
+    this.rowsId,
+  });
 
-  final List<Widget> children;
+  final List<Widget> top;
+  final List<Widget> rows;
+
+  /// Which list this is: another one comes in softly.
+  final Object? rowsId;
 
   @override
   Widget build(BuildContext context) {
     final inset = MediaQuery.paddingOf(context), field = context.field;
-    final body = SingleChildScrollView(
+    final body = CustomScrollView(
       physics: field.isLive ? const AlwaysScrollableScrollPhysics() : null,
-      padding: EdgeInsets.fromLTRB(22, inset.top + 10, 22, 116 + inset.bottom),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [const _Strip(), ...children],
-      ),
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(22, inset.top + 10, 22, 0),
+          sliver: SliverList.list(children: [const _Strip(), ...top]),
+        ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(22, 0, 22, 116 + inset.bottom),
+          sliver: Enter(
+            key: ValueKey(rowsId),
+            duration: const Duration(milliseconds: 260),
+            child: SliverList.builder(
+              itemCount: rows.length,
+              itemBuilder: (_, i) => rows[i],
+            ),
+            builder: (_, a, child) =>
+                SliverFadeTransition(opacity: a, sliver: child),
+          ),
+        ),
+      ],
     );
     if (!field.isLive) return body;
     return RefreshIndicator(

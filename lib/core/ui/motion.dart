@@ -13,51 +13,29 @@ const Curve kEase = Cubic(.22, 1, .36, 1);
 /// Whether the person asked their device for less motion.
 bool isCalm(BuildContext context) => MediaQuery.disableAnimationsOf(context);
 
-/// Runs [builder] with a value that keeps going from 0 to 1. Stands still at
-/// [still] when the device asks for less motion.
-class Loop extends StatefulWidget {
-  const Loop({
-    super.key,
-    required this.period,
-    required this.builder,
-    this.child,
-    this.still = 0,
-  });
+// A browser draws the whole screen again for every frame in which anything
+// moves. So nothing moves for ever but the waiting sign, nothing is blurred
+// while it moves, and only one thing at a time is see-through.
+
+/// Turns [child] around once per [period], for as long as somebody waits.
+class Spin extends StatefulWidget {
+  const Spin({super.key, required this.period, required this.child});
 
   final Duration period;
-  final double still;
-  final Widget? child;
-  final Widget Function(BuildContext, Animation<double>, Widget?) builder;
+  final Widget child;
 
   @override
-  State<Loop> createState() => _LoopState();
+  State<Spin> createState() => _SpinState();
 }
 
-class _LoopState extends State<Loop> with SingleTickerProviderStateMixin {
+class _SpinState extends State<Spin> with SingleTickerProviderStateMixin {
   late final _c = AnimationController(vsync: this, duration: widget.period);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _run();
-  }
-
-  @override
-  void didUpdateWidget(Loop old) {
-    super.didUpdateWidget(old);
-    if (old.period != widget.period) {
-      _c
-        ..stop()
-        ..duration = widget.period;
-      _run();
-    }
-  }
-
-  void _run() {
     if (isCalm(context)) {
-      _c
-        ..stop()
-        ..value = widget.still;
+      _c.stop();
     } else if (!_c.isAnimating) {
       _c.repeat();
     }
@@ -71,22 +49,7 @@ class _LoopState extends State<Loop> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) =>
-      RepaintBoundary(child: widget.builder(context, _c, widget.child));
-}
-
-/// Turns [child] around once per [period].
-class Spin extends StatelessWidget {
-  const Spin({super.key, required this.period, required this.child});
-
-  final Duration period;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Loop(
-    period: period,
-    child: RepaintBoundary(child: child),
-    builder: (_, a, child) => RotationTransition(turns: a, child: child),
-  );
+      RotationTransition(turns: _c, child: widget.child);
 }
 
 /// Plays once when it appears, from 0 to 1, after [delay].
@@ -145,9 +108,9 @@ class _EnterState extends State<Enter> with SingleTickerProviderStateMixin {
       widget.builder(context, _a, widget.child);
 }
 
-/// Lets [child] rise into place; [order] staggers neighbours.
+/// Lets [child] settle into place; [order] staggers neighbours.
 class Reveal extends StatelessWidget {
-  const Reveal({super.key, this.order = 0, this.dy = 22, required this.child});
+  const Reveal({super.key, this.order = 0, this.dy = 14, required this.child});
 
   final int order;
   final double dy;
@@ -155,38 +118,34 @@ class Reveal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Enter(
-    delay: Duration(milliseconds: 48 * math.min(order, 12)),
+    delay: Duration(milliseconds: 20 * math.min(order, 8)),
+    duration: const Duration(milliseconds: 380),
     child: child,
     builder: (_, a, child) => AnimatedBuilder(
       animation: a,
       child: child,
-      builder: (_, child) {
-        if (a.value == 1) return child!;
-        return Opacity(
-          opacity: a.value.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, dy * (1 - a.value)),
-            child: Transform.scale(scale: .96 + .04 * a.value, child: child),
-          ),
-        );
-      },
+      builder: (_, child) => Transform.translate(
+        offset: Offset(0, dy * (1 - a.value)),
+        child: child,
+      ),
     ),
   );
 }
 
-/// A number that counts to its value.
+/// A number that runs to its new value; from nothing when [count] is set.
 class CountUp extends StatelessWidget {
-  const CountUp(this.value, {super.key, this.style});
+  const CountUp(this.value, {super.key, this.style, this.count = false});
 
   final int value;
   final TextStyle? style;
+  final bool count;
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: value.toDouble()),
+    tween: Tween(begin: count ? 0 : null, end: value.toDouble()),
     duration: isCalm(context)
         ? Duration.zero
-        : const Duration(milliseconds: 1100),
+        : const Duration(milliseconds: 600),
     curve: kEase,
     builder: (_, v, _) => Text(
       '${v.round()}',
@@ -350,15 +309,15 @@ class _TouchLight extends CustomPainter {
       old.v != v || old.at != at || old.focus != focus;
 }
 
-/// Pages come forward out of depth while the one below steps back into it.
-class DepthTransitionsBuilder extends PageTransitionsBuilder {
-  const DepthTransitionsBuilder();
+/// Pages slide in over the one below, which steps aside a little.
+class SlideTransitionsBuilder extends PageTransitionsBuilder {
+  const SlideTransitionsBuilder();
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 560);
+  Duration get transitionDuration => const Duration(milliseconds: 360);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 400);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 260);
 
   @override
   Widget buildTransitions<R>(
@@ -372,6 +331,7 @@ class DepthTransitionsBuilder extends PageTransitionsBuilder {
       return FadeTransition(opacity: animation, child: child);
     }
     final side = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
+    final width = MediaQuery.sizeOf(context).width;
     return AnimatedBuilder(
       animation: Listenable.merge([animation, secondaryAnimation]),
       child: _EdgeBack(route: route, child: child),
@@ -381,32 +341,9 @@ class DepthTransitionsBuilder extends PageTransitionsBuilder {
           animation.value.clamp(0.0, 1.0),
         );
         final s = kEase.transform(secondaryAnimation.value.clamp(0.0, 1.0));
-        final width = MediaQuery.sizeOf(context).width;
-        // One fixed tree, so the page keeps its state while it moves.
         return Transform.translate(
-          offset: Offset(side * width * (.22 * (1 - a) - .1 * s), 0),
-          child: Transform.scale(
-            scale: 1 - .05 * (1 - a) - .07 * s,
-            child: Opacity(
-              opacity: (animation.value * 2.4).clamp(0.0, 1.0),
-              child: ClipRRect(
-                clipBehavior: a < 1 || s > 0 ? Clip.antiAlias : Clip.none,
-                borderRadius: BorderRadius.circular(30 * (1 - a + s)),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    child!,
-                    if (s > 0)
-                      IgnorePointer(
-                        child: ColoredBox(
-                          color: Colors.black.withValues(alpha: .6 * s),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          offset: Offset(side * width * ((1 - a) - .2 * s), 0),
+          child: child,
         );
       },
     );
@@ -464,7 +401,7 @@ class _EdgeBackState extends State<_EdgeBack> {
 Future<R?> openPage<R>(BuildContext context, Widget page) =>
     Navigator.of(context).push<R>(MaterialPageRoute(builder: (_) => page));
 
-/// Slides a panel of light up over the blurred screen. Drag it down, tap
+/// Slides a panel of light up over the darkened screen. Drag it down, tap
 /// beside it, or go back to close it.
 Future<R?> openSheet<R>(
   BuildContext context, {
@@ -485,9 +422,9 @@ class _SheetRoute<R> extends PopupRoute<R> {
   @override
   String? get barrierLabel => null;
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 520);
+  Duration get transitionDuration => const Duration(milliseconds: 360);
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 240);
 
   @override
   Widget buildPage(BuildContext context, Animation<double> a, _) => _Sheet(
@@ -614,11 +551,8 @@ class _SheetState extends State<_Sheet> {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => Navigator.of(context).maybePop(),
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 9 * v, sigmaY: 9 * v),
-                child: ColoredBox(
-                  color: const Color(0xFF05080E).withValues(alpha: .66 * v),
-                ),
+              child: ColoredBox(
+                color: const Color(0xFF05080E).withValues(alpha: .8 * v),
               ),
             ),
             Align(

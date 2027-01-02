@@ -86,7 +86,7 @@ class _GroundPainter extends CustomPainter {
   bool shouldRepaint(_GroundPainter old) => false;
 }
 
-/// An icon in a pool of its own light. [pulse] sends out slow waves.
+/// An icon in a pool of its own light. [pulse] puts a ring around it.
 class Disc extends StatelessWidget {
   const Disc(
     this.icon, {
@@ -116,11 +116,7 @@ class Disc extends StatelessWidget {
         clipBehavior: Clip.none,
         fit: StackFit.expand,
         children: [
-          if (pulse && !isCalm(context))
-            Loop(
-              period: const Duration(milliseconds: 2600),
-              builder: (_, a, _) => CustomPaint(painter: _Waves(a, color)),
-            ),
+          if (pulse) CustomPaint(painter: _Halo(color)),
           DecoratedBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -147,30 +143,26 @@ class Disc extends StatelessWidget {
   );
 }
 
-class _Waves extends CustomPainter {
-  _Waves(this.a, this.color) : super(repaint: a);
+class _Halo extends CustomPainter {
+  const _Halo(this.color);
 
-  final Animation<double> a;
   final Color color;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final v = Curves.easeOut.transform(a.value);
-    canvas.drawCircle(
-      size.center(Offset.zero),
-      size.width * (.26 + .34 * v),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..color = color.withValues(alpha: .55 * (1 - v)),
-    );
-  }
+  void paint(Canvas canvas, Size size) => canvas.drawCircle(
+    size.center(Offset.zero),
+    size.width * .47,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..color = color.withValues(alpha: .45),
+  );
 
   @override
-  bool shouldRepaint(_Waves old) => old.color != color;
+  bool shouldRepaint(_Halo old) => old.color != color;
 }
 
-/// Progress on a circle, drawn in from the top.
+/// Progress on a circle; it runs on when the value changes.
 class Ring extends StatelessWidget {
   const Ring({
     super.key,
@@ -189,10 +181,10 @@ class Ring extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: value / 100),
+    tween: Tween(end: value / 100),
     duration: isCalm(context)
         ? Duration.zero
-        : const Duration(milliseconds: 1100),
+        : const Duration(milliseconds: 600),
     curve: kEase,
     child: SizedBox.square(
       dimension: size,
@@ -228,10 +220,9 @@ class _RingPainter extends CustomPainter {
         false,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = width * 2.4
+          ..strokeWidth = width * 3
           ..strokeCap = StrokeCap.round
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, width * 1.8)
-          ..color = color.withValues(alpha: .38),
+          ..color = color.withValues(alpha: .16),
       )
       ..drawArc(box, -math.pi / 2, math.pi * 2 * v, false, p..color = color);
   }
@@ -249,10 +240,10 @@ class Bar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: value / 100),
+    tween: Tween(end: value / 100),
     duration: isCalm(context)
         ? Duration.zero
-        : const Duration(milliseconds: 1100),
+        : const Duration(milliseconds: 600),
     curve: kEase,
     builder: (context, v, _) => CustomPaint(
       size: const Size(double.infinity, 6),
@@ -289,10 +280,8 @@ class _BarPainter extends CustomPainter {
       ..drawLine(Offset(0, y), Offset(end, y), p..color = color)
       ..drawCircle(
         Offset(end, y),
-        4,
-        Paint()
-          ..color = color.withValues(alpha: .7)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        5,
+        Paint()..color = color.withValues(alpha: .35),
       );
   }
 
@@ -458,7 +447,7 @@ class TabLight extends StatelessWidget {
       const _LightLine(color: AppColors.sky, up: false);
 }
 
-/// A heading on a line of light that draws itself.
+/// A heading on a line of light.
 class Heading extends StatelessWidget {
   const Heading(
     this.text, {
@@ -481,16 +470,8 @@ class Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final row = Enter(
-      duration: const Duration(milliseconds: 1000),
-      builder: (_, a, child) => AnimatedBuilder(
-        animation: a,
-        child: child,
-        builder: (context, child) => CustomPaint(
-          painter: _UnderPainter(color, a.value, Directionality.of(context)),
-          child: child,
-        ),
-      ),
+    final row = CustomPaint(
+      painter: _UnderPainter(color, Directionality.of(context)),
       child: Padding(
         padding: const EdgeInsets.only(top: 3, bottom: 9),
         child: Row(
@@ -542,10 +523,9 @@ class Heading extends StatelessWidget {
 }
 
 class _UnderPainter extends CustomPainter {
-  const _UnderPainter(this.color, this.v, this.dir);
+  const _UnderPainter(this.color, this.dir);
 
   final Color color;
-  final double v;
   final TextDirection dir;
 
   @override
@@ -555,8 +535,7 @@ class _UnderPainter extends CustomPainter {
         ..translate(size.width, 0)
         ..scale(-1, 1);
     }
-    final w = size.width * .72 * v;
-    if (w <= 0) return;
+    final w = size.width * .72;
     canvas.drawRect(
       Rect.fromLTWH(0, size.height - 1, w, 1),
       Paint()
@@ -568,13 +547,12 @@ class _UnderPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_UnderPainter old) =>
-      old.v != v || old.color != color || old.dir != dir;
+  bool shouldRepaint(_UnderPainter old) => old.color != color || old.dir != dir;
 }
 
 enum BtnKind { sky, green, purple, soft }
 
-/// The big pill. A streak of light crosses the main one now and then.
+/// The big pill.
 class Btn extends StatelessWidget {
   const Btn({
     super.key,
@@ -618,7 +596,6 @@ class Btn extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 280),
         height: 60,
-        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: fill,
           borderRadius: BorderRadius.circular(30),
@@ -634,11 +611,6 @@ class Btn extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (on && !soft && !isCalm(context))
-              Loop(
-                period: const Duration(milliseconds: 4200),
-                builder: (_, a, _) => CustomPaint(painter: _Streak(a)),
-              ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: ExcludeSemantics(
@@ -679,37 +651,6 @@ class Btn extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Streak extends CustomPainter {
-  _Streak(this.a) : super(repaint: a);
-
-  final Animation<double> a;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Crosses in the first third, then rests.
-    final v = a.value / .32;
-    if (v >= 1) return;
-    final x = (size.width + 160) * Curves.easeInOut.transform(v) - 80;
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          Offset(x - 60, 0),
-          Offset(x + 60, 26),
-          [
-            Colors.white.withValues(alpha: 0),
-            Colors.white.withValues(alpha: .34),
-            Colors.white.withValues(alpha: 0),
-          ],
-          const [0, .5, 1],
-        ),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Streak old) => false;
 }
 
 /// The waiting sign: a comet on a circle.
@@ -1173,7 +1114,8 @@ class Radar extends StatelessWidget {
 
   final double size;
 
-  /// The beam hurries while the app is waiting for an answer.
+  /// The beam keeps turning while the app is waiting for an answer;
+  /// otherwise it turns once.
   final bool fast;
 
   @override
@@ -1196,18 +1138,23 @@ class Radar extends StatelessWidget {
               ),
             ),
           ),
-          Spin(
-            period: Duration(milliseconds: fast ? 1100 : 5000),
-            child: Beam(size: size - 6, strength: .34),
-          ),
-          Spin(
-            period: const Duration(seconds: 80),
-            child: Ticks(
-              size: size,
-              minor: 5,
-              major: 12,
-              rings: [size / 2 - .5, size * .345],
+          if (fast)
+            Spin(
+              period: const Duration(milliseconds: 1100),
+              child: Beam(size: size - 6, strength: .34),
+            )
+          else
+            Enter(
+              duration: const Duration(milliseconds: 1800),
+              child: Beam(size: size - 6, strength: .34),
+              builder: (_, a, child) =>
+                  RotationTransition(turns: a, child: child),
             ),
+          Ticks(
+            size: size,
+            minor: 5,
+            major: 12,
+            rings: [size / 2 - .5, size * .345],
           ),
           BrandMark(size: size * .425, draw: true),
         ],

@@ -803,9 +803,7 @@ class _ChainPainter extends CustomPainter {
           ..drawCircle(
             c,
             9 * pop,
-            Paint()
-              ..color = AppColors.purple.withValues(alpha: .5)
-              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+            Paint()..color = AppColors.purple.withValues(alpha: .25),
           )
           ..drawCircle(c, 5 * pop, Paint()..color = AppColors.purple);
       } else {

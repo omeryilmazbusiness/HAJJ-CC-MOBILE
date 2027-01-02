@@ -13,29 +13,6 @@ import 'field_shell.dart';
 import 'sheets.dart';
 import 'team_pages.dart';
 
-/// Changes the list under the figures: the old one sinks, the new one rises.
-class _Swap extends StatelessWidget {
-  const _Swap({required this.id, required this.child});
-
-  final String id;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: const Duration(milliseconds: 340),
-    reverseDuration: const Duration(milliseconds: 140),
-    layoutBuilder: (now, old) => Stack(
-      alignment: Alignment.topCenter,
-      children: [
-        for (final w in old)
-          Positioned(left: 0, right: 0, top: 0, child: IgnorePointer(child: w)),
-        ?now,
-      ],
-    ),
-    child: KeyedSubtree(key: ValueKey(id), child: child),
-  );
-}
-
 class IssuesTab extends StatefulWidget {
   const IssuesTab({super.key});
 
@@ -45,6 +22,12 @@ class IssuesTab extends StatefulWidget {
 
 class _IssuesTabState extends State<IssuesTab> {
   String _show = 'mine';
+
+  /// The groups that are folded.
+  final _shut = <Object>{};
+
+  void _fold(Object id) =>
+      setState(() => _shut.contains(id) ? _shut.remove(id) : _shut.add(id));
 
   @override
   Widget build(BuildContext context) {
@@ -69,9 +52,8 @@ class _IssuesTabState extends State<IssuesTab> {
       'solved': l('Solved', 'محلولة'),
     };
     final list = sets[_show]!;
-    var order = 1;
     return TabScroll(
-      children: [
+      top: [
         TabTop(title: amir ? l('Reports', 'بلاغاتي') : l('Issues', 'البلاغات')),
         Figs(
           selected: _show,
@@ -90,27 +72,21 @@ class _IssuesTabState extends State<IssuesTab> {
               ),
           ],
         ),
-        _Swap(
-          id: _show,
-          child: list.isEmpty
-              ? const AllClear()
-              : Column(
-                  children: [
-                    for (final s in Severity.values)
-                      if (list.any((i) => i.severity == s))
-                        Group(
-                          key: ValueKey(s),
-                          title: context.t(s.label),
-                          color: s.color,
-                          order: order++,
-                          children: [
-                            for (final i in list)
-                              if (i.severity == s) IssueRow(i),
-                          ],
-                        ),
-                  ],
-                ),
-        ),
+      ],
+      rowsId: _show,
+      rows: [
+        if (list.isEmpty) const AllClear(),
+        for (final s in Severity.values)
+          if (list.where((i) => i.severity == s).toList() case final some
+              when some.isNotEmpty)
+            ...groupOf(
+              id: s,
+              title: context.t(s.label),
+              color: s.color,
+              open: !_shut.contains(s),
+              onTap: () => _fold(s),
+              rows: [for (final i in some) IssueRow(i)],
+            ),
       ],
     );
   }
@@ -125,6 +101,12 @@ class TasksTab extends StatefulWidget {
 
 class _TasksTabState extends State<TasksTab> {
   String _show = 'mine';
+
+  /// The groups that are folded.
+  final _shut = <Object>{};
+
+  void _fold(Object id) =>
+      setState(() => _shut.contains(id) ? _shut.remove(id) : _shut.add(id));
 
   @override
   Widget build(BuildContext context) {
@@ -149,9 +131,8 @@ class _TasksTabState extends State<TasksTab> {
     };
     final list = sets[_show]!
       ..sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0));
-    var order = 1;
     return TabScroll(
-      children: [
+      top: [
         TabTop(title: l('Tasks', 'المهام')),
         Figs(
           selected: _show,
@@ -171,27 +152,21 @@ class _TasksTabState extends State<TasksTab> {
               ),
           ],
         ),
-        _Swap(
-          id: _show,
-          child: list.isEmpty
-              ? const AllClear()
-              : Column(
-                  children: [
-                    for (final p in Program.values)
-                      if (list.any((t) => t.program == p))
-                        Group(
-                          key: ValueKey(p),
-                          title: context.t(p.label),
-                          color: p.color,
-                          order: order++,
-                          children: [
-                            for (final t in list)
-                              if (t.program == p) TaskRow(t),
-                          ],
-                        ),
-                  ],
-                ),
-        ),
+      ],
+      rowsId: _show,
+      rows: [
+        if (list.isEmpty) const AllClear(),
+        for (final p in Program.values)
+          if (list.where((t) => t.program == p).toList() case final some
+              when some.isNotEmpty)
+            ...groupOf(
+              id: p,
+              title: context.t(p.label),
+              color: p.color,
+              open: !_shut.contains(p),
+              onTap: () => _fold(p),
+              rows: [for (final t in some) TaskRow(t)],
+            ),
       ],
     );
   }
@@ -244,7 +219,7 @@ class _TeamTabState extends State<TeamTab> {
           p,
     ];
     return TabScroll(
-      children: [
+      top: [
         TabTop(title: l('Team', 'الفريق'), choosePlace: false),
         if (figs.length > 2)
           Figs(
@@ -261,27 +236,19 @@ class _TeamTabState extends State<TeamTab> {
           top: 4,
         ),
         const SizedBox(height: 8),
-        _Swap(
-          id: _show,
-          child: seen.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 60),
-                  child: Text(
-                    l('Nobody found', 'لا أحد'),
-                    style: type(16, color: AppColors.muted),
-                  ),
-                )
-              : Column(
-                  children: [
-                    for (final (i, p) in seen.indexed)
-                      Reveal(
-                        key: ValueKey(p.id),
-                        order: i + 1,
-                        child: _PersonRow(p),
-                      ),
-                  ],
-                ),
-        ),
+      ],
+      rowsId: _show,
+      rows: [
+        if (seen.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 60),
+            child: Text(
+              l('Nobody found', 'لا أحد'),
+              textAlign: TextAlign.center,
+              style: type(16, color: AppColors.muted),
+            ),
+          ),
+        for (final p in seen) _PersonRow(p),
       ],
     );
   }

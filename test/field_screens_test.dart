@@ -57,7 +57,22 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 Future<void> _tap(WidgetTester tester, String key) async {
-  final target = find.byKey(Key(key)).last;
+  final all = find.byKey(Key(key));
+  if (all.evaluate().isEmpty) {
+    // Of a list only what is on the screen is there.
+    final list = find.byType(CustomScrollView).last;
+    final at = tester.state<ScrollableState>(
+      find.descendant(of: list, matching: find.byType(Scrollable)).first,
+    );
+    at.position.jumpTo(0);
+    await tester.pump();
+    while (all.evaluate().isEmpty &&
+        at.position.pixels < at.position.maxScrollExtent) {
+      at.position.jumpTo(at.position.pixels + 200);
+      await tester.pump();
+    }
+  }
+  final target = all.last;
   await tester.ensureVisible(target);
   await tester.pump();
   await tester.tap(target);
@@ -140,6 +155,29 @@ void main() {
     expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
     expect(find.byKey(const Key('settings_sign_out')), findsNothing);
   });
+
+  // A browser draws everything again for every frame: a screen that never
+  // comes to rest makes the phone warm and the app slow.
+  for (final role in Role.values) {
+    testWidgets('${role.name} screens come to rest', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures();
+      await _open(tester, role);
+      for (final tab in [
+        if (role != Role.amir) 'home',
+        'tasks',
+        'issues',
+        if (role != Role.amir) 'team',
+      ]) {
+        await _tap(tester, 'tab_$tab');
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 5),
+        );
+      }
+    });
+  }
 
   // A layout that overflows fails the test by itself.
   for (final role in Role.values) {

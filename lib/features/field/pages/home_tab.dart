@@ -59,7 +59,7 @@ class _HomeTabState extends State<HomeTab> {
     ];
 
     return TabScroll(
-      children: [
+      top: [
         TabTop(
           leading: Row(
             children: [
@@ -191,7 +191,7 @@ class _NewsLine extends StatelessWidget {
   );
 }
 
-/// Three programmes on three circles under a turning beam.
+/// Three programmes on three circles.
 class Dial extends StatelessWidget {
   const Dial({
     super.key,
@@ -218,14 +218,13 @@ class Dial extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          const Spin(
-            period: Duration(seconds: 7),
-            child: Beam(size: size - 12, strength: .18, from: .74),
+          Enter(
+            duration: const Duration(milliseconds: 1400),
+            child: const Beam(size: size - 12, strength: .18, from: .74),
+            builder: (_, a, child) =>
+                RotationTransition(turns: a, child: child),
           ),
-          const Spin(
-            period: Duration(seconds: 90),
-            child: Ticks(size: size),
-          ),
+          const Ticks(size: size),
           for (final (i, g) in Program.values.indexed)
             _Arc(
               program: g,
@@ -248,6 +247,7 @@ class Dial extends StatelessWidget {
                 children: [
                   CountUp(
                     p == null ? score.total : score.programs[p]!,
+                    count: true,
                     style: figure(
                       64,
                       weight: FontWeight.w200,
@@ -318,8 +318,8 @@ class _Arc extends StatelessWidget {
       duration: const Duration(milliseconds: 420),
       curve: kEase,
       builder: (_, width, _) => Enter(
-        delay: Duration(milliseconds: 140 * order),
-        duration: const Duration(milliseconds: 1500),
+        delay: Duration(milliseconds: 60 * order),
+        duration: const Duration(milliseconds: 900),
         builder: (_, a, _) => AnimatedBuilder(
           animation: a,
           builder: (_, _) => CustomPaint(
@@ -371,9 +371,9 @@ class _ArcPainter extends CustomPainter {
         false,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = width * 1.8
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7)
-          ..color = color.withValues(alpha: .34),
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = width * 2.6
+          ..color = color.withValues(alpha: .15),
       )
       ..drawArc(box, -math.pi / 2, math.pi * 2 * v, false, p);
     // A point of light leads the line.
@@ -382,10 +382,8 @@ class _ArcPainter extends CustomPainter {
     canvas
       ..drawCircle(
         tip,
-        width * 1.6,
-        Paint()
-          ..color = Colors.white.withValues(alpha: .5)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        width * 1.3,
+        Paint()..color = Colors.white.withValues(alpha: .22),
       )
       ..drawCircle(tip, width * .42, Paint()..color = Colors.white);
   }

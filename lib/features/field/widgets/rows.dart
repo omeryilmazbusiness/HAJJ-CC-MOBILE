@@ -334,63 +334,28 @@ class TaskRow extends StatelessWidget {
   }
 }
 
-/// A list group that folds under its heading.
-class Group extends StatefulWidget {
-  const Group({
-    super.key,
-    required this.title,
-    required this.color,
-    required this.children,
-    this.order = 0,
-  });
-
-  final String title;
-  final Color color;
-  final List<Widget> children;
-
-  /// Rows already above this group, so the entrance runs on.
-  final int order;
-
-  @override
-  State<Group> createState() => _GroupState();
-}
-
-class _GroupState extends State<Group> {
-  bool _open = true;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Heading(
-        widget.title,
-        color: widget.color,
-        count: '${widget.children.length}',
-        open: _open,
-        onTap: () => setState(() => _open = !_open),
-      ),
-      ClipRect(
-        child: AnimatedAlign(
-          duration: const Duration(milliseconds: 420),
-          curve: kEase,
-          alignment: Alignment.topCenter,
-          heightFactor: _open ? 1 : 0,
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 260),
-            opacity: _open ? 1 : 0,
-            child: Column(
-              children: [
-                const SizedBox(height: 4),
-                for (final (i, w) in widget.children.indexed)
-                  Reveal(order: widget.order + i, child: w),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ],
-  );
-}
+/// The heading of a list group and, while it is [open], its rows.
+List<Widget> groupOf({
+  required Object id,
+  required String title,
+  required Color color,
+  required bool open,
+  required VoidCallback onTap,
+  required List<Widget> rows,
+}) => [
+  Padding(
+    key: ValueKey('group_$id'),
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Heading(
+      title,
+      color: color,
+      count: '${rows.length}',
+      open: open,
+      onTap: onTap,
+    ),
+  ),
+  if (open) ...rows,
+];
 
 class AllClear extends StatelessWidget {
   const AllClear({super.key});
@@ -466,7 +431,7 @@ class ActionBar extends StatelessWidget {
     right: 0,
     bottom: 0,
     child: Enter(
-      delay: const Duration(milliseconds: 260),
+      duration: const Duration(milliseconds: 360),
       child: Container(
         padding: EdgeInsets.fromLTRB(
           22,

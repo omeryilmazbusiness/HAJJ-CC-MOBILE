@@ -58,7 +58,7 @@ abstract final class AppTheme {
       pageTransitionsTheme: PageTransitionsTheme(
         builders: {
           for (final p in TargetPlatform.values)
-            p: const DepthTransitionsBuilder(),
+            p: const SlideTransitionsBuilder(),
         },
       ),
       splashFactory: NoSplash.splashFactory,
